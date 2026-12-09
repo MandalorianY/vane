@@ -1587,6 +1587,7 @@ private struct KeepLoadedRow: View {
 private struct AdvancedPane: View {
     @ObservedObject var selection: SettingsSelection
     @ObservedObject private var batterySaver = BatterySaver.shared
+    @AppStorage(BrowserPageFrame.hiddenKey, store: .vane) private var hidesPageFrame = false
     @AppStorage("userAgent") private var userAgent = ""
     @AppStorage("inspector") private var inspector = true
     @AppStorage("homepage") private var homepage = ""
@@ -1600,9 +1601,12 @@ private struct AdvancedPane: View {
 
     var body: some View {
         Pane(spacing: Look.inset / 2) {
-            SettingsDisclosure("Interface", summary: "Command bar and animation speeds",
+            SettingsDisclosure("Interface", summary: "Page frame, command bar, and animation speeds",
                                icon: "waveform.path", tint: .blue) {
                 SettingsCard {
+                    SettingsRow("Hide page frame", icon: "rectangle.inset.filled", tint: .blue) {
+                        Toggle("Hide page frame", isOn: $hidesPageFrame).labelsHidden()
+                    }
                     // Its own page: any row added to General pushes it past the minimum window.
                     SettingsRow("Command Bar", icon: "magnifyingglass", tint: .blue) {
                         Button("Command Bar Settings…") { selection.id = "commandBar" }

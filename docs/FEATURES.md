@@ -128,6 +128,10 @@ appearance.
 **Streamlined**. Streamlined tightens the sidebar and command bar. It takes effect the
 next time Vane opens.
 
+**Page frame.** Turn on **Settings → Advanced → Interface → Hide page frame** to
+remove the coloured margin around pages in the main window. With the sidebar hidden,
+the page reaches all four window edges.
+
 **App icon.** **Settings → Icon** offers Normal, Dark, Galaxy, Candy, Neon, Fluted Glass,
 Fluted Glass Dark, Schoolbook, and Luminous. The Dock and Finder update right away. Icon
 maintenance is in [AppIcons](../AppIcons/README.md).
