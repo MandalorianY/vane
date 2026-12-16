@@ -2,6 +2,31 @@ import XCTest
 @testable import vane
 
 final class SpaceStripLayoutTests: XCTestCase {
+    func testToolbarCountsSpaceTabsNotSharedFavourites() {
+        XCTAssertEqual(ToolbarSpaceSize.label([]), "0 Tabs")
+        XCTAssertEqual(ToolbarSpaceSize.label([.favourite, .pinned]), "1 Tab")
+        XCTAssertEqual(ToolbarSpaceSize.label([.today, .today, .pinned, .favourite]), "3 Tabs")
+    }
+
+    @MainActor func testSpaceChipDoesNotCrowdOutTheAddress() {
+        let row = MainToolbarRow(spacing: 8)
+        let slot = row.addressSlot(width: 764, lead: 380, trail: 210)
+        XCTAssertEqual(slot.minX, 388)
+        XCTAssertEqual(slot.width, 140)
+        XCTAssertLessThanOrEqual(slot.maxX, 764 - 210 - 8)
+        let narrow = row.addressSlot(width: 450, lead: 210, trail: 180)
+        XCTAssertEqual(narrow.width, 44)
+        XCTAssertEqual(row.addressSlot(width: 1050, lead: 380, trail: 210).midX, 525)
+    }
+
+    func testToolbarMakesRoomForWindowControls() {
+        XCTAssertEqual(ToolbarSpaceSize(width: 650, lights: false), .hidden)
+        XCTAssertEqual(ToolbarSpaceSize(width: 720, lights: false), .compact)
+        XCTAssertEqual(ToolbarSpaceSize(width: 720, lights: true), .hidden)
+        XCTAssertEqual(ToolbarSpaceSize(width: 980, lights: true), .compact)
+        XCTAssertEqual(ToolbarSpaceSize(width: 1080, lights: true), .named)
+    }
+
     func testIconScaleResizesIconsAndDotsOnly() {
         let base = SpaceStripLayout(count: 3, availableWidth: 200)
         let large = SpaceStripLayout(count: 3, availableWidth: 200, iconScale: 1.5)

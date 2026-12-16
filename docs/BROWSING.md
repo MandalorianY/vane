@@ -44,6 +44,10 @@ Actions. Click the address to edit it. In Split View each pane gets its own stri
 the sidebar hidden, the strip also holds the window buttons and the sidebar button, and
 you can drag it to move the window. The setting applies to every window.
 
+The Space button beside navigation shows the active Space and its live tab count.
+Click to switch Spaces. Pinned and Today tabs count individually, including split panes;
+shared favourites are excluded. When space is tight, hover the icon for the full name.
+
 Click the **Extensions** puzzle piece to the right of the address to run an extension,
 pin or unpin it, or open **Manage Extensions**. Up to three pinned icons appear beside
 the puzzle piece in wide windows. In narrow panes, use the same menu. Action popups

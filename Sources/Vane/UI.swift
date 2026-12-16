@@ -1943,6 +1943,71 @@ private struct NavigationTarget: ViewModifier {
     var frame: CGRect = .zero
 }
 
+enum ToolbarSpaceSize: Equatable {
+    case hidden, compact, named
+
+    init(width: CGFloat, lights: Bool) {
+        let room = width - (lights ? 120 : 0)
+        self = room >= 960 ? .named : room >= 660 ? .compact : .hidden
+    }
+
+    /// Favourites follow the profile, not the current Space.
+    static func label(_ kinds: some Sequence<TabKind>) -> String {
+        let count = kinds.reduce(0) { $0 + ($1 == .favourite ? 0 : 1) }
+        return count == 1 ? "1 Tab" : "\(count) Tabs"
+    }
+}
+
+private struct ToolbarSpaceMenu: View {
+    @ChromeObserved var store: TabStore
+    let size: ToolbarSpaceSize
+    @ProfileChromeObserved private var profiles = ProfileManager.shared
+    @Environment(\.accessibilityReduceMotion) private var reduced
+
+    var body: some View {
+        let space = store.currentSpace
+        let name = store.isPrivate ? "Private" : space?.name ?? "Spaces"
+        let count = ToolbarSpaceSize.label(store.tabs.lazy.map(\.kind))
+        let label = HStack(spacing: 7) {
+            SpaceIcon(store.isPrivate ? "lock.fill" : space?.icon ?? "cloud", filledCloud: true)
+            if size == .named {
+                Text(verbatim: name).lineLimit(1).truncationMode(.tail).frame(maxWidth: 88)
+            }
+            Rectangle().fill(Look.ink(0.25)).frame(width: 1, height: 15)
+            Text(verbatim: count).monospacedDigit().contentTransition(.numericText())
+        }
+        .font(Look.text.weight(.medium))
+        .foregroundStyle(Look.inkPrimary)
+        .padding(.horizontal, 10).frame(height: 28)
+        .contentShape(Capsule())
+        .animation(reduced || Motion.reduced ? nil : Look.quick, value: count)
+
+        Group {
+            if store.isPrivate {
+                label.accessibilityElement(children: .ignore)
+            } else {
+                Menu {
+                    ForEach(store.strip) { item in
+                        Button {
+                            guard store.profileVisible, item.id != store.currentSpaceID else { return }
+                            store.selectSpace(item)
+                        } label: {
+                            Label { Text(verbatim: item.name) } icon: {
+                                if item.id == store.currentSpaceID { Image(systemName: "checkmark") }
+                                else { SpaceIcon(item.icon ?? "cloud") }
+                            }
+                        }
+                    }
+                } label: { label }
+                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+            }
+        }
+        .chromeGlass(.capsule)
+        .accessibilityLabel(name + ", " + count)
+        .help(store.isPrivate ? name + " · " + count : name + " · " + count + " — Switch Space")
+    }
+}
+
 /// The strip itself: the sidebar's own buttons, then the host centred as plain text, and
 /// the pill's page actions at the trailing edge. With the sidebar away the strip in the
 /// window's top-leading corner leads with the lights and the sidebar toggle, the sidebar's
@@ -1969,12 +2034,16 @@ struct MainToolbarBar: View {
     /// that names none, which leaves the card's ground.
     @State private var theme: NSColor?
     @State private var toolsFit = false
+    @State private var spaceSize = ToolbarSpaceSize.hidden
 
     var body: some View {
         MainToolbarRow(spacing: Look.inset) {
             HStack(spacing: Look.inset) {
                 if leads && !store.sidebarShown && !store.libraryOpen {
                     TopRow(showsNavigation: false).fixedSize().transition(.opacity)
+                }
+                if leads, spaceSize != .hidden {
+                    ToolbarSpaceMenu(store: store, size: spaceSize).transition(.opacity)
                 }
                 NavButtons(tab: tab, reloads: !trimmed)
                     .chromeGlass(.capsule)
@@ -1992,6 +2061,10 @@ struct MainToolbarBar: View {
         .frame(height: MainToolbar.height)
         .environment(\.toolbarPinsFit, toolsFit)
         .onGeometryChange(for: Bool.self) { $0.size.width >= 720 } action: { toolsFit = $0 }
+        .onGeometryChange(for: ToolbarSpaceSize.self) { [lights = leads && !store.sidebarShown && !store.libraryOpen] in
+            ToolbarSpaceSize(width: $0.size.width, lights: lights)
+        } action: { spaceSize = $0 }
+        .animation(reduceMotion || Motion.reduced ? nil : Look.quick, value: spaceSize)
         // Controls come and go with a fade, never a cut: on hover and as focus moves.
         .animation(reduceMotion || Motion.reduced ? nil : Look.quick, value: trimmed)
         .onHover { hovering = $0 }
@@ -2121,11 +2194,19 @@ private struct PaneStripDrag: ViewModifier {
     }
 }
 
-/// Leading group, centred host, trailing group. The host gets only the room between the
-/// wider side and its mirror, so it stays centred and truncates rather than running under
-/// a button. ponytail: a narrow window can still squeeze the host to nothing.
+/// Keep the address centred until that would squeeze it below a readable width.
+/// Then move it just enough to use the gap between the actual controls.
 struct MainToolbarRow: Layout {
     var spacing: CGFloat
+
+    func addressSlot(width: CGFloat, lead: CGFloat, trail: CGFloat) -> CGRect {
+        let start = lead + spacing
+        let end = width - trail - spacing
+        let centred = width - 2 * (max(lead, trail) + spacing)
+        let room = min(max(0, end - start), max(140, centred))
+        let x = max(start, min((width - room) / 2, end - room))
+        return CGRect(x: x, y: 0, width: room, height: 0)
+    }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         CGSize(width: proposal.width ?? 0,
@@ -2137,10 +2218,10 @@ struct MainToolbarRow: Layout {
         let lead = first.sizeThatFits(.unspecified).width, trail = last.sizeThatFits(.unspecified).width
         first.place(at: CGPoint(x: bounds.minX, y: bounds.midY), anchor: .leading, proposal: .unspecified)
         last.place(at: CGPoint(x: bounds.maxX, y: bounds.midY), anchor: .trailing, proposal: .unspecified)
-        let room = max(0, bounds.width - 2 * (max(lead, trail) + spacing))
+        let slot = addressSlot(width: bounds.width, lead: lead, trail: trail)
         for middle in subviews.dropFirst().dropLast() {
-            middle.place(at: CGPoint(x: bounds.midX, y: bounds.midY), anchor: .center,
-                         proposal: ProposedViewSize(width: room, height: bounds.height))
+            middle.place(at: CGPoint(x: bounds.minX + slot.midX, y: bounds.midY), anchor: .center,
+                         proposal: ProposedViewSize(width: slot.width, height: bounds.height))
         }
     }
 }
