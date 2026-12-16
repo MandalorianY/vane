@@ -441,6 +441,12 @@ package struct PaletteRow: Identifiable {
     var matchURL: String = ""
     var subtitle: String = ""
     var trailing: String = ""
+
+    /// Common actions use just the arrow visually, retaining the verb for VoiceOver.
+    var usesArrowOnly: Bool {
+        trailing == "Open" || trailing == "Switch to Tab" || trailing == "Switch to Space"
+    }
+
     /// Draw `icon` inside a filled square rather than bare. Arc marks the one row in the bar
     /// that is not a place — Report a Problem — this way: a chip where a favicon would be,
     /// so it reads as a button in a list of pages.
@@ -888,14 +894,13 @@ private enum CommandInk {
                 .accessibilityLabel("Remove from history")
                 .accessibilityHidden(!(lit || on))
             }
-            // Tab switches keep the arrow without repeating the action on every row.
             if !row.shortcut.isEmpty {
                 Text(row.shortcut).font(Look.rowText)
                     .foregroundStyle(on ? selectedInk : secondary)
                     .lineLimit(1).layoutPriority(1)
             }
             if !row.trailing.isEmpty {
-                if row.trailing != "Switch to Tab" {
+                if !row.usesArrowOnly {
                     Text(row.trailing).font(Look.rowText)
                         .foregroundStyle(on ? selectedInk : secondary)
                         .lineLimit(1).layoutPriority(1)
@@ -923,7 +928,7 @@ private enum CommandInk {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(row.title)
         .accessibilityValue("\(row.kind), \(row.detail), \(index + 1) of \(rowCount)")
-        .accessibilityHint(Text(verbatim: row.trailing == "Switch to Tab" ? row.trailing : ""))
+        .accessibilityHint(Text(verbatim: row.usesArrowOnly ? row.trailing : ""))
         .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction { activate() }
     }

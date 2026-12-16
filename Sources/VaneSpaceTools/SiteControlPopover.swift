@@ -447,7 +447,7 @@ struct SiteControlPopover: View {
                     save(next, origin: origin, reload: false)
                 }
             )) {
-                Text("Default: " + inherited.title).tag(nil as CookieBannerMode?)
+                Text(inherited.title + " (default)").tag(nil as CookieBannerMode?)
                 ForEach(CookieBannerMode.allCases, id: \.self) { Text($0.title).tag(Optional($0)) }
             }
             .labelsHidden().frame(maxWidth: .infinity, alignment: .leading)
