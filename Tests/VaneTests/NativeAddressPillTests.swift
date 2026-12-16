@@ -33,6 +33,23 @@ import XCTest
         }
     }
 
+    func testGlassAccessibilityFallbacksAndAddressCoverage() {
+        for role in [BrowserGlassRole.panel, .action, .sidebar, .editor, .address] {
+            XCTAssertEqual(role.opacity(reduceTransparency: true, increasedContrast: false), 1)
+            XCTAssertEqual(role.opacity(reduceTransparency: false, increasedContrast: true), 1)
+        }
+        // Never allow the already rendered URL underneath to show through the editor.
+        XCTAssertEqual(BrowserGlassRole.editor.opacity(reduceTransparency: false, increasedContrast: false), 1)
+        XCTAssertLessThan(BrowserGlassRole.panel.opacity(reduceTransparency: false, increasedContrast: false), 1)
+    }
+
+    func testGlassSelectionContrastAndWideEditor() {
+        XCTAssertEqual(PaletteResultRow.selectionInk(.yellow), .black)
+        XCTAssertEqual(PaletteResultRow.selectionInk(.black), .white)
+        XCTAssertEqual(PaletteSizing.sidebarEditorWidth(180), Look.sidebarSearchWidth)
+        XCTAssertEqual(PaletteSizing.sidebarEditorWidth(500), 500 - 2 * Look.inset)
+    }
+
     private func fixture() -> TabStore {
         TestEnvironment.prepare()
         let store = TabStore(profileID: UUID(), session: [])

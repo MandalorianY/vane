@@ -773,7 +773,8 @@ private struct SidebarSurfaceLayout: ViewModifier {
                 ZStack {
                     // Reduce Transparency is the blur view's own job, as it always was.
                     if floating && !store.isPrivate && BrowserThemes.shared.glass {
-                        WindowGlass(material: Look.mac ? .sidebar : .fullScreenUI)
+                        if Look.mac { BrowserGlass(role: .sidebar) }
+                        else { WindowGlass() }
                     }
                     NativeThemeWashCopy(gesture: store.spaceGesture)
                 }
@@ -6183,7 +6184,8 @@ private struct NewTabRow: View {
     @State private var lit: Landing.Band?
 
     var body: some View {
-        SidebarRow(icon: "plus", title: "New Tab", selected: false, dimmed: true) { store.newTab(nil) }
+        SidebarRow(icon: "plus", title: "New Tab", selected: false, dimmed: !Look.mac) { store.newTab(nil) }
+            .background { if Look.mac { BrowserGlass(role: .action) } }
             // This row heads Today: tabs land directly under it, outside every folder,
             // including tabs already in Today. The line marks that gap at the bottom.
             .overlay(alignment: .bottom) { DropLine(on: lit != nil, axis: .vertical, target: "today-head") }

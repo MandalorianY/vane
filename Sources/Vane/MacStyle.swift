@@ -104,6 +104,64 @@ enum MacSurface {
     static let hovered = Color(nsColor: .labelColor).opacity(0.06)
 }
 
+/// One glass layer per surface, behind the controls. Repeated rows and tiles
+/// use MacQuietFill instead, so scrolling never creates a glass layer per result.
+enum BrowserGlassRole: Equatable {
+    case panel, editor, address, action, sidebar
+
+    var radius: CGFloat {
+        switch self {
+        case .panel: 18
+        case .editor, .address: Look.pillHeight / 2
+        case .action: MacSurface.rowRadius
+        case .sidebar: Look.floatingSidebarRadius
+        }
+    }
+
+    func opacity(reduceTransparency: Bool, increasedContrast: Bool) -> Double {
+        if reduceTransparency || increasedContrast { return 1 }
+        switch self {
+        case .editor: return 1 // Cover the resting URL underneath the editor.
+        case .panel: return 0.72
+        case .address: return 0.30
+        case .action: return 0.14
+        case .sidebar: return 0 // The sidebar already has a Space-specific wash.
+        }
+    }
+}
+
+struct BrowserGlass: View {
+    let role: BrowserGlassRole
+    @Environment(\.accessibilityReduceTransparency) private var reduced
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.displayScale) private var scale
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: role.radius, style: .continuous)
+        let solid = reduced || contrast == .increased
+        let opacity = role.opacity(reduceTransparency: reduced, increasedContrast: contrast == .increased)
+        ZStack {
+            // The focused editor sits over text, not an empty backdrop. Put its
+            // opaque ground under the glass; other roles let the page show through.
+            if role == .editor { shape.fill(Color(nsColor: Look.pageGround)) }
+            if !solid { Color.clear.glassEffect(.regular, in: shape) }
+            if role != .editor { shape.fill(Color(nsColor: Look.pageGround).opacity(opacity)) }
+            if role == .editor {
+                shape.strokeBorder(Color.accentColor.opacity(solid ? 1 : 0.78), lineWidth: solid ? 3 : 2)
+            } else if solid {
+                shape.strokeBorder(Color.primary.opacity(0.45), lineWidth: 1 / max(1, scale))
+            } else if role == .panel {
+                shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.26), .white.opacity(0.05)],
+                                                  startPoint: .top, endPoint: .bottom),
+                                   lineWidth: 1 / max(1, scale))
+            }
+        }
+        .shadow(color: role == .panel ? BarInk.shadow : .clear, radius: 22, y: 8)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
 /// The command bar's ink. Arc's is white alphas on a ground that is always dark; Mac
 /// style's is the system's label colours on the system material, and white on the accent.
 enum BarInk {
@@ -203,13 +261,14 @@ private struct MacQuietFill<S: InsettableShape>: View {
     }
 }
 
-/// The sidebar's address pill in Mac style: Safari's capsule, a shade lighter under the
-/// pointer.
+/// The sidebar and toolbar use the same resting field, without a focus ring.
 struct MacAddressFill: View {
     let hovering: Bool
 
     var body: some View {
-        MacQuietFill(shape: Capsule(), hovering: hovering)
+        BrowserGlass(role: .address)
+            .overlay { Capsule().fill(hovering ? Look.controlFill : .clear) }
+            .allowsHitTesting(false)
     }
 }
 

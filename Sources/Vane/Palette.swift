@@ -776,8 +776,9 @@ package struct CommandField: NSViewRepresentable {
 /// system's label colours and the accent instead, as Safari's suggestions draw theirs.
 private enum CommandInk {
     static let selected = Look.mac ? Color.accentColor : Color.primary.opacity(0.11)
-    /// Text on `selected`: white on the accent, as a selected menu item's is.
-    static let selectedText = Look.mac ? Color.white : Color.primary
+    @MainActor static var selectedText: Color {
+        Look.mac ? PaletteResultRow.selectionInk(selected) : Color.primary
+    }
     static let hovered = Look.mac ? MacSurface.hovered : Color.primary.opacity(0.06)
     static let text = Look.mac ? BarInk.text : Color.primary.opacity(0.86)
     static let secondary = Look.mac ? BarInk.trailing : Color.primary.opacity(0.64)
@@ -808,7 +809,7 @@ private enum CommandInk {
     }
 
     // A solid selection fill does not follow the browser's color scheme.
-    private static func selectionInk(_ tint: Color) -> Color {
+    static func selectionInk(_ tint: Color) -> Color {
         guard let rgb = NSColor(tint).usingColorSpace(.displayP3) else { return .white }
         let color = ThemeColor(red: rgb.redComponent, green: rgb.greenComponent, blue: rgb.blueComponent)
         // Black and white have equal contrast at relative luminance ~0.179.
@@ -951,6 +952,10 @@ struct PaletteSizing {
         let requested = toolbar.map { max(320, $0.width) } ?? preferredWidth
         return min(requested, max(0, window.width - 2 * Look.inset))
     }
+    static func sidebarEditorWidth(_ width: CGFloat) -> CGFloat {
+        max(Look.sidebarSearchWidth, width - Look.inset * 2)
+    }
+
     var fieldLeft: CGFloat {
         guard let toolbar else { return Look.inset }
         return max(Look.inset, min(toolbar.midX - width / 2, window.width - width - Look.inset))
@@ -1059,8 +1064,6 @@ private struct PaletteSuggestionWatch: View, Equatable {
     @Environment(\.colorScheme) private var scheme
 
     private var commandFill: Color {
-        // Mac style: the system material shows through, as Safari's suggestions do.
-        if Look.mac { return MacSurface.fill }
         let dark = scheme == .dark
         let custom = ThemeColor(hex: BrowserThemes.shared[dark].command)
         guard let tint = custom ?? chromeTheme.sidebar else { return Color(nsColor: Look.pageGround) }
@@ -1143,6 +1146,8 @@ private struct PaletteSuggestionWatch: View, Equatable {
     private var toolbarAddress: Bool {
         mode == .address && MainToolbar.shown && !store.isLittle && !store.libraryOpen
     }
+    private var glassAddress: Bool { Look.mac && (toolbarAddress || sidebarAddress) }
+
     private var fieldHeight: CGFloat {
         if toolbarAddress { return MainToolbar.height }
         return sidebarAddress ? Look.barRowHeight : Look.barFieldHeight
@@ -1188,7 +1193,7 @@ private struct PaletteSuggestionWatch: View, Equatable {
             let field = store.toolbarAddress.frame
             let inline = toolbarAddress && !field.isEmpty
             let sizing = PaletteSizing(window: geo.size,
-                preferredWidth: sidebarAddress ? Look.sidebarSearchWidth : Look.barWidth,
+                preferredWidth: sidebarAddress ? PaletteSizing.sidebarEditorWidth(sidebarLayout.width) : Look.barWidth,
                 visibleRows: visibleRows, rowCount: rows.count, chromeHeight: chromeHeight,
                 topFraction: barTop, anchorTop: sidebarAddress ? sidebarLayout.addressTop : nil,
                 toolbar: inline ? field.insetBy(dx: 0, dy: (field.height - fieldHeight) / 2) : nil)
@@ -1490,6 +1495,11 @@ private struct PaletteSuggestionWatch: View, Equatable {
             // The same two insets a row has, so the field's icon sits over the rows' icons.
             .padding(.horizontal, Look.barInset + Look.barRowInset)
             .frame(height: fieldHeight)
+            .background {
+                if glassAddress {
+                    BrowserGlass(role: .editor).frame(height: Look.pillHeight)
+                }
+            }
             .animation(motion(Look.quick), value: activeBang)
             .animation(motion(Look.quick), value: keyword)
             .animation(motion(Look.quick), value: actionsOnly)
@@ -1509,30 +1519,36 @@ private struct PaletteSuggestionWatch: View, Equatable {
             }
 
             if !rows.isEmpty {
-                Hairline().padding(.horizontal, Look.barInset)
-                if showingSites {
-                    siteGrid(maxHeight: listHeight)
+                if glassAddress {
+                    Color.clear.frame(height: 1).allowsHitTesting(false)
                 } else {
-                    list(height: listHeight)
+                    Hairline().padding(.horizontal, Look.barInset)
                 }
+                Group {
+                    if showingSites {
+                        siteGrid(maxHeight: listHeight)
+                    } else {
+                        list(height: listHeight)
+                    }
+                }
+                .background { if glassAddress { BrowserGlass(role: .panel) } }
             }
         }
-        // Arc's bar is one flat surface, not glass: a blur of whatever is behind it,
-        // tinted to match the window, and a single hairline. No specular edge, no
-        // refraction — the shadow is what lifts it off the page.
         .background {
-            RoundedRectangle(cornerRadius: Look.barRadius)
-                .fill(commandFill)
-                .transaction(value: commandFill) {
-                    // Search sits above the native handoff, so its colour must not
-                    // inherit that covered content's animation suppression.
-                    $0.disablesAnimations = motionDisabled
-                    $0.animation = motion(Look.spaceSlide)
-                }
+            if Look.mac {
+                if !glassAddress { BrowserGlass(role: .panel) }
+            } else {
+                RoundedRectangle(cornerRadius: Look.barRadius)
+                    .fill(commandFill)
+                    .transaction(value: commandFill) {
+                        $0.disablesAnimations = motionDisabled
+                        $0.animation = motion(Look.spaceSlide)
+                    }
+                    .background(Look.barMaterial, in: .rect(cornerRadius: Look.barRadius))
+                    .hairline(radius: Look.barRadius, Color.primary.opacity(0.18))
+                    .shadow(color: BarInk.shadow, radius: Look.barShadowRadius, y: Look.barShadowY)
+            }
         }
-        .background(Look.barMaterial, in: .rect(cornerRadius: Look.barRadius))
-        .hairline(radius: Look.barRadius, Look.mac ? BarInk.stroke : Color.primary.opacity(0.18))
-        .shadow(color: BarInk.shadow, radius: Look.barShadowRadius, y: Look.barShadowY)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(mode.title)
         // The bar owns the window while it is up, so everything behind it is noise.
@@ -1544,11 +1560,13 @@ private struct PaletteSuggestionWatch: View, Equatable {
         let frequent = rows.indices.filter { rows[$0].kind == "Frequently Visited" }
         return ScrollViewReader { proxy in
             ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
+                VStack(alignment: .leading, spacing: Look.mac ? 20 : 16) {
                     siteSection("Favorites", indices: favorites)
                     siteSection("Frequently Visited", indices: frequent)
                 }
-                .padding(16)
+                .frame(maxWidth: Look.mac ? 600 : .infinity)
+                .padding(Look.mac ? 20 : 16)
+                .frame(maxWidth: .infinity)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { gridHeight = $0 }
             }
             .frame(height: maxHeight)
@@ -1558,8 +1576,9 @@ private struct PaletteSuggestionWatch: View, Equatable {
 
     @ViewBuilder private func siteSection(_ title: String, indices: [Int]) -> some View {
         if !indices.isEmpty {
-            Text(title).font(.headline)
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 84))], spacing: 8) {
+            Text(title).font(Look.mac ? .title3.weight(.semibold) : .headline)
+                .padding(.leading, Look.mac ? 4 : 0)
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: 84))], spacing: Look.mac ? 12 : 8) {
                 ForEach(indices, id: \.self) { i in
                     let row = rows[i]
                     Button { index = i; activate() } label: {
@@ -1572,9 +1591,22 @@ private struct PaletteSuggestionWatch: View, Equatable {
                                 }
                             }
                             .frame(width: 32, height: 32)
-                            .padding(8)
-                            .background(.primary.opacity(0.08), in: .rect(cornerRadius: 12))
+                            .padding(Look.mac ? 12 : 8)
+                            .background {
+                                if Look.mac {
+                                    MacFavoriteTile(selected: index == i, hovering: false)
+                                } else {
+                                    RoundedRectangle(cornerRadius: 12).fill(.primary.opacity(0.08))
+                                }
+                            }
+                            .overlay {
+                                if Look.mac, index == i {
+                                    RoundedRectangle(cornerRadius: Look.pillRadius, style: .continuous)
+                                        .strokeBorder(Color.accentColor, lineWidth: 2)
+                                }
+                            }
                             Text(row.title).font(.caption).lineLimit(2, reservesSpace: true)
+                                .multilineTextAlignment(.center)
                         }
                         .frame(maxWidth: .infinity)
                         .padding(4)
