@@ -65,7 +65,7 @@ import XCTest
         XCTAssertEqual(BrowserGlassRole.editor.opacity(reduceTransparency: false, increasedContrast: false), 1)
         // The tint sits above the blur. Heavy washes made the page disappear.
         for role in [BrowserGlassRole.panel, .utility] {
-            XCTAssertLessThanOrEqual(role.opacity(reduceTransparency: false, increasedContrast: false), 0.20)
+            XCTAssertEqual(role.opacity(reduceTransparency: false, increasedContrast: false), 0)
         }
     }
 

@@ -147,8 +147,8 @@ empty page colours. **Separate colors for Light and Dark** keeps a palette for e
 
 **Background.** **Solid** or **Glass** sets whether the desktop shows through the sidebar
 and empty page. Glass also blurs the page behind Vane’s menus, command bar and address
-suggestions. The **Transparency** slider adjusts the sidebar and empty page; menus keep a
-fixed blur for readability. Reduce Transparency or Increase Contrast pauses the effect
+suggestions. The **Transparency** slider adjusts the sidebar and empty page; menus follow
+the macOS Liquid Glass appearance. Reduce Transparency or Increase Contrast pauses the effect
 without changing the saved preference. Glass is the default.
 
 **Window border.** **Settings → Appearance → Window Border** shows or removes the margin

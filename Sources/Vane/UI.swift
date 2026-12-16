@@ -3162,7 +3162,7 @@ private struct ToolbarPopoverSurface: ViewModifier {
             .background {
                 // AppKit already blurs the page behind the popover and its arrow.
                 // A toolbar tinted for the opposite scheme needs a stronger contrast guard.
-                let wash = scheme == inherited ? 0.30 : 0.92
+                let wash = scheme == inherited ? (scheme == .dark ? 0 : 0.18) : 0.92
                 Color(white: scheme == .dark ? 0.14 : 0.98)
                     .opacity(policy.menuGlass ? wash : 1)
             }

@@ -957,9 +957,10 @@ struct PaletteSizing {
         let requested = toolbar.map { max(320, $0.width) } ?? preferredWidth
         return min(requested, max(0, window.width - 2 * Look.inset))
     }
-    // Six 72 pt cells, five 8 pt gaps, and 28 pt margins. Only the results
-    // are capped: the live editor must cover the entire resting address.
-    static let sitePanelWidth: CGFloat = 6 * 72 + 5 * 8 + 2 * 28
+    // Let the margins compress first, then wrap the six-column grid. Only
+    // the results are capped; the editor must cover the entire resting URL.
+    static let siteGridWidth: CGFloat = 6 * 72 + 5 * 8
+    static let sitePanelWidth: CGFloat = siteGridWidth + 2 * 96
 
     static func sidebarEditorWidth(_ width: CGFloat) -> CGFloat {
         max(Look.sidebarSearchWidth, width - Look.inset * 2)
@@ -1578,7 +1579,8 @@ private struct PaletteSuggestionWatch: View, Equatable {
                     siteSection("Favorites", indices: favorites)
                     siteSection("Frequently Visited", indices: frequent)
                 }
-                .padding(.horizontal, Look.mac ? 28 : 16)
+                .frame(maxWidth: Look.mac ? PaletteSizing.siteGridWidth : .infinity)
+                .padding(.horizontal, 16)
                 .padding(.vertical, Look.mac ? 20 : 16)
                 .frame(maxWidth: .infinity)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { gridHeight = $0 }
@@ -1590,7 +1592,7 @@ private struct PaletteSuggestionWatch: View, Equatable {
 
     @ViewBuilder private func siteSection(_ title: String, indices: [Int]) -> some View {
         if !indices.isEmpty {
-            Text(title).font(Look.mac ? .system(size: 16, weight: .bold) : .headline)
+            Text(title).font(Look.mac ? .system(size: 19, weight: .bold) : .headline)
                 .padding(.leading, Look.mac ? 4 : 0)
             LazyVGrid(columns: [GridItem(.adaptive(minimum: Look.mac ? 72 : 84), spacing: 8)], spacing: Look.mac ? 12 : 8) {
                 ForEach(indices, id: \.self) { i in
@@ -1609,7 +1611,7 @@ private struct PaletteSuggestionWatch: View, Equatable {
                             .background {
                                 if Look.mac {
                                     RoundedRectangle(cornerRadius: Look.pillRadius, style: .continuous)
-                                        .fill(Color.primary.opacity(scheme == .dark ? 0.30 : 0.09))
+                                        .fill(Color.primary.opacity(scheme == .dark ? 0.42 : 0.09))
                                         .overlay {
                                             RoundedRectangle(cornerRadius: Look.pillRadius, style: .continuous)
                                                 .strokeBorder(Color.white.opacity(0.16), lineWidth: 0.5)

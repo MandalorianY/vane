@@ -35,7 +35,7 @@ struct BackgroundSettings: View {
                             if !editing { themes.finishPreview() }
                         }
                         .labelsHidden().frame(width: 232)
-                        .help("Adjust the sidebar and empty page. Menus use a fixed blur for readability.")
+                        .help("Adjust the sidebar and empty page. Menus follow the macOS Liquid Glass appearance.")
                         Text(transparency.wrappedValue, format: .percent.precision(.fractionLength(0)))
                             .monospacedDigit().frame(width: 42, alignment: .trailing)
                     }

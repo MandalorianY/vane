@@ -121,8 +121,7 @@ enum BrowserGlassRole: Equatable {
         if reduceTransparency || increasedContrast { return 1 }
         switch self {
         case .editor: return 1 // Cover the resting URL underneath the editor.
-        case .panel: return 0.12
-        case .utility: return 0.18
+        case .panel, .utility: return 0 // The system owns the material tint.
         case .address: return 0.30
         case .action: return 0.14
         case .sidebar: return 0 // The sidebar already has a Space-specific wash.
@@ -130,19 +129,22 @@ enum BrowserGlassRole: Equatable {
     }
 }
 
-/// One backdrop per menu. A thin material samples the page; the small wash
-/// controls contrast without obscuring it. Never reduce the opacity of text.
+/// Native regular glass follows the system Liquid Glass preference. Do not
+/// stack a material, neutral wash, or a forced clear variant over it.
 struct MenuBackdrop<S: Shape>: View {
     let shape: S
     let fill: Color
-    var role: BrowserGlassRole = .panel
     private var policy = BackgroundGlassPolicy()
 
     var body: some View {
-        let glass = policy.menuGlass
-        ZStack {
-            if glass { shape.fill(.thinMaterial) }
-            shape.fill(fill.opacity(glass ? role.opacity(reduceTransparency: false, increasedContrast: false) : 1))
+        Group {
+            if policy.menuGlass {
+                // Keep the Space/command color on the two non-Mac styles.
+                let tint = Look.mac ? nil : fill.opacity(0.12)
+                Color.clear.glassEffect(.regular.tint(tint), in: shape)
+            } else {
+                shape.fill(fill)
+            }
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
@@ -166,7 +168,7 @@ struct BrowserGlass: View {
             // opaque ground under the glass; other roles let the page show through.
             if role == .editor { shape.fill(Color(nsColor: Look.pageGround)) }
             if role == .panel || role == .utility {
-                MenuBackdrop(shape: shape, fill: Color(nsColor: Look.pageGround), role: role)
+                MenuBackdrop(shape: shape, fill: Color(nsColor: Look.pageGround))
             } else {
                 if !solid { Color.clear.glassEffect(.regular, in: shape) }
                 if role != .editor { shape.fill(Color(nsColor: Look.pageGround).opacity(opacity)) }
@@ -197,7 +199,7 @@ extension View {
                     BrowserGlass(role: .utility)
                 } else {
                     MenuBackdrop(shape: RoundedRectangle(cornerRadius: Look.cardRadius),
-                                 fill: legacyFill, role: .utility)
+                                 fill: legacyFill)
                         .hairline(radius: Look.cardRadius)
                 }
             }
