@@ -888,17 +888,18 @@ private enum CommandInk {
                 .accessibilityLabel("Remove from history")
                 .accessibilityHidden(!(lit || on))
             }
-            // The verb and its chip travel together, on every row that has one; the
-            // selected row's are the bright pair, because that is the one Return presses.
+            // Tab switches keep the arrow without repeating the action on every row.
             if !row.shortcut.isEmpty {
                 Text(row.shortcut).font(Look.rowText)
                     .foregroundStyle(on ? selectedInk : secondary)
                     .lineLimit(1).layoutPriority(1)
             }
             if !row.trailing.isEmpty {
-                Text(row.trailing).font(Look.rowText)
-                    .foregroundStyle(on ? selectedInk : secondary)
-                    .lineLimit(1).layoutPriority(1)
+                if row.trailing != "Switch to Tab" {
+                    Text(row.trailing).font(Look.rowText)
+                        .foregroundStyle(on ? selectedInk : secondary)
+                        .lineLimit(1).layoutPriority(1)
+                }
                 // Arc's selected chip turns solid white, its arrow in the row's brand or Space colour.
                 Image(systemName: "arrow.right")
                     .font(Look.chipGlyph)
@@ -922,6 +923,7 @@ private enum CommandInk {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(row.title)
         .accessibilityValue("\(row.kind), \(row.detail), \(index + 1) of \(rowCount)")
+        .accessibilityHint(Text(verbatim: row.trailing == "Switch to Tab" ? row.trailing : ""))
         .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
         .accessibilityAction { activate() }
     }
