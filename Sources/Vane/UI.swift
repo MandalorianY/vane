@@ -667,7 +667,7 @@ private struct BrowserWindowContent: View {
     @ViewBuilder private var edgeStrip: some View {
         // Not while the Library is open: the strip is under the panel, and a sidebar
         // peeking out from behind it is two sidebars.
-        if !store.sidebarShown && !store.libraryOpen {
+        if !store.sidebarShown && !store.libraryOpen && !store.pageFocused {
             Color.clear
                 .frame(width: 6)
                 .frame(maxHeight: .infinity)
@@ -2347,8 +2347,17 @@ private struct PillBody: View {
 
     /// Plain, the field and its actions are two separate parts of the toolbar's row.
     @ViewBuilder var body: some View {
-        pill
-        if plain { plainActions }
+        if plain {
+            HStack(spacing: 2) {
+                if actions, let tab, let url = tab.currentURL, SiteBoosts.origin(url) != nil {
+                    ToolbarPageMenu(store: store, tab: tab, url: url)
+                }
+                pill
+            }
+            plainActions
+        } else {
+            pill
+        }
     }
 
     private var pill: some View {
@@ -2673,6 +2682,137 @@ struct PillAddressLabel: View {
         // Rebuild only the label when policy changes, settling a running transition
         // without replacing the pill's keyboard owner or its native buttons.
         .id(reduced)
+    }
+}
+
+/// Page commands stay outside the address button's tap and accessibility targets.
+/// The menu belongs to this pane, never to whichever window became key meanwhile.
+struct ToolbarPageMenu: View {
+    let store: TabStore
+    @ObservedObject var tab: Tab
+    let url: URL
+    @ObservedObject private var reader = ReaderState.shared
+    @ObservedObject private var translation = PageTranslation.shared
+    @ObservedObject private var changes = SiteChanges.shared
+    @State private var settings = false
+    @Environment(\.accessibilityReduceMotion) private var reduced
+
+    private var muted: Bool { TabAudio.isMuted(tab) }
+
+    func run(_ action: () -> Void) {
+        guard store.profileVisible, tab.currentURL == url,
+              store.tabs.contains(where: { $0 === tab }) else { return }
+        if store.active !== tab {
+            guard store.activeSplit?.contains(tab.id) == true else { return }
+            store.focusPane(tab.id)
+        }
+        action()
+    }
+
+    var body: some View {
+        Menu {
+            audio
+            Button { run { PictureInPicture.toggle(tab) } } label: {
+                Label(tab.pictureInPicture ? "Exit Picture in Picture" : "Enter Picture in Picture",
+                      systemImage: tab.pictureInPicture ? "pip.exit" : "pip.enter")
+            }
+            Divider()
+            Button { run { store.togglePageFocus() } } label: {
+                Label(store.pageFocused ? "Exit Focus Mode" : "Enable Focus Mode", systemImage: "scope")
+            }
+            reading
+            translate
+            Divider()
+            Button { run { WebApps.installPage(tab) } } label: {
+                Label("Install This Site as an App…", systemImage: "desktopcomputer.and.arrow.down")
+            }.disabled(tab.isPrivate || tab.existingWeb == nil)
+            Divider()
+            search
+            Divider()
+            zoom
+            Button { run { settings = true } } label: {
+                Label("Website Settings", systemImage: "gearshape")
+            }
+        } label: {
+            Image(systemName: store.pageFocused ? "scope" : "rectangle.bottomthird.inset.filled")
+                .frame(width: 28, height: 28)
+                .overlay(alignment: .bottomTrailing) {
+                    if muted || tab.audible {
+                        Image(systemName: muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                            .font(.system(size: 10, weight: .semibold)).foregroundStyle(Color.accentColor)
+                            .accessibilityHidden(true).transition(.opacity)
+                    }
+                }
+                .contentShape(Rectangle())
+        }
+        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+        .animation(reduced || Motion.reduced ? nil : Look.quick, value: muted || tab.audible)
+        .accessibilityLabel("Page Menu")
+        .accessibilityValue(muted ? "Muted" : tab.audible ? "Playing audio" : "")
+        .vaneTooltip("Page Menu", hint: "Audio, focus, reading, translation, zoom and website settings")
+        .popover(isPresented: $settings.presented(when: store.profileVisible), arrowEdge: .bottom) {
+            SpaceToolsHooks.quickSiteControls(tab, .settings)
+        }
+        .onChange(of: tab.id) { settings = false }
+        .onChange(of: url) { settings = false }
+    }
+
+    private var audio: some View {
+        Menu {
+            Button(muted ? "Unmute This Tab" : "Mute This Tab") { run { TabAudio.toggleMute(tab) } }
+            Button("Mute Other Playing Tabs") {
+                run {
+                    for other in store.tabs where other !== tab && other.audible && other.existingWeb != nil {
+                        TabAudio.setMuted(other, true)
+                    }
+                }
+            }
+        } label: {
+            Label(muted ? "Unmute Audio" : "Mute Audio", systemImage: muted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+        }
+    }
+
+    private var reading: some View {
+        Menu {
+            Button(Reader.isOn(tab) ? "Exit Reader" : "Enter Reader") { run { Reader.toggle(tab) } }
+                .disabled(!tab.readerAvailable && !Reader.isOn(tab))
+            ReaderPreferencesMenu(tab: tab)
+        } label: { Label("Reader Mode", systemImage: "doc.plaintext") }
+    }
+
+    private var translate: some View {
+        Menu {
+            Button(PageTranslation.title(for: tab)) { run { PageTranslation.toggle(tab, in: store) } }
+            if !tab.isPrivate, let host = PageTranslation.site(of: tab) {
+                Toggle("Offer to Translate", isOn: Binding(get: {
+                    !PageTranslation.neverListed(host, in: PageTranslation.neverTranslated(profileID: tab.profileID))
+                }, set: { on in
+                    run { PageTranslation.setOffers(on, host: host, tab: tab); SiteChanges.shared.bump() }
+                }))
+            }
+        } label: { Label("Translate", systemImage: "translate") }
+    }
+
+    private var search: some View {
+        Menu {
+            Text("Default for all windows")
+            ForEach(Search.all.filter { Search.validTemplate($0.queryTemplate) }) { engine in
+                Button {
+                    run { Search.current = engine; SiteChanges.shared.bump() }
+                } label: {
+                    if engine.id == Search.current.id { Label(engine.name, systemImage: "checkmark") }
+                    else { Text(verbatim: engine.name) }
+                }
+            }
+        } label: { Label("Search Engine — " + Search.current.name, systemImage: "magnifyingglass") }
+    }
+
+    private var zoom: some View {
+        Menu {
+            Button("Zoom In") { run { Zoom.zoomIn(tab) } }.disabled(Zoom.stepUp(from: tab.zoom) == tab.zoom)
+            Button("Zoom Out") { run { Zoom.zoomOut(tab) } }.disabled(Zoom.stepDown(from: tab.zoom) == tab.zoom)
+            Button("Actual Size") { run { Zoom.reset(tab) } }.disabled(tab.zoom == 1)
+        } label: { Label("Zoom — \(Int((tab.zoom * 100).rounded()))%", systemImage: "plus.magnifyingglass") }
     }
 }
 

@@ -3760,6 +3760,29 @@ package struct Stash {
             if sharingReady { SharedTabs.refreshPresentation(changingSelectionIn: self, previous: oldValue) }
         }
     }
+    package var pageFocused: Bool { windowChrome.sidebarBeforeFocus != nil }
+
+    /// Keep a deliberately hidden sidebar hidden when leaving focus. Showing
+    /// the sidebar explicitly is always an escape route, even without a toolbar.
+    func togglePageFocus() {
+        if let prior = windowChrome.sidebarBeforeFocus {
+            windowChrome.sidebarBeforeFocus = nil
+            sidebarShown = prior
+        } else if sidebarShown || libraryOpen || librarySwipeMonitor.intendsOpen(in: self) {
+            toggleSidebar(enteringFocus: true)
+        } else {
+            windowChrome.sidebarBeforeFocus = false
+            sidebarPeeking = false
+        }
+    }
+
+    func inheritSidebar(from departing: TabStore) {
+        sidebarShown = departing.sidebarShown
+        sidebarPeeking = departing.sidebarPeeking
+        windowChrome.sidebarBeforeFocus = departing.windowChrome.sidebarBeforeFocus
+        departing.windowChrome.sidebarBeforeFocus = nil
+    }
+
     /// Per window: hiding the sidebar in one window must not hide it in the next.
     /// In `windowChrome`, like `libraryOpen`: a toggle re-evaluates only the views that
     /// read it, where publishing it redrew every view observing the store in the update
@@ -3768,6 +3791,7 @@ package struct Stash {
         get { windowChrome.sidebarShown }
         set {
             guard newValue != windowChrome.sidebarShown else { return }
+            if newValue { windowChrome.sidebarBeforeFocus = nil }
             windowChrome.sidebarShown = newValue
             // Docked to and from hidden only: ⌘S while peeking turns the floating
             // panel into the docked one, which SwiftUI still interpolates.
@@ -3816,16 +3840,20 @@ package struct Stash {
     }
     /// Library occupies the sidebar: hiding it also ends that visit, so the next
     /// toggle opens ordinary tabs rather than restoring the Library panel.
-    package func toggleSidebar() {
+    package func toggleSidebar() { toggleSidebar(enteringFocus: false) }
+
+    private func toggleSidebar(enteringFocus: Bool) {
         if (window as? VaneWindow)?.cancelSidebarResize() == true { return }
         // See `BrowserHostingView.acceptsFirstResponder`.
         (window as? VaneWindow)?.noteChromeMotion(through: 0.35)
         if libraryOpen || librarySwipeMonitor.intendsOpen(in: self) {
+            if enteringFocus { windowChrome.sidebarBeforeFocus = sidebarShown }
             sidebarShown = false
             sidebarPeeking = false
             Library.close(self)
         } else {
-            if sidebarShown, (window as? VaneWindow)?.prepareSidebarClose(self) == true { return }
+            if sidebarShown, (window as? VaneWindow)?.prepareSidebarClose(self, enteringFocus: enteringFocus) == true { return }
+            if enteringFocus { windowChrome.sidebarBeforeFocus = sidebarShown }
             sidebarShown.toggle()
         }
     }
@@ -6046,6 +6074,7 @@ package struct Stash {
 @MainActor @Observable final class WindowChrome {
     var libraryOpen = false
     var sidebarShown = true
+    var sidebarBeforeFocus: Bool?
     var sidebarPeeking = false
     var sidebarFloatingChrome = false
     var palette: PaletteMode?

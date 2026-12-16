@@ -66,6 +66,57 @@ import XCTest
         }
     }
 
+    func testPageFocusRestoresSidebarAndManualShowExits() {
+        let store = fixture()
+        store.sidebarShown = true
+        store.togglePageFocus()
+        XCTAssertTrue(store.pageFocused)
+        XCTAssertFalse(store.sidebarShown)
+        store.togglePageFocus()
+        XCTAssertTrue(store.sidebarShown)
+        store.sidebarShown = false
+        store.togglePageFocus()
+        store.togglePageFocus()
+        XCTAssertFalse(store.sidebarShown)
+        XCTAssertFalse(store.pageFocused)
+        store.togglePageFocus()
+        store.toggleSidebar()
+        XCTAssertTrue(store.sidebarShown)
+        XCTAssertFalse(store.pageFocused)
+    }
+
+    func testFocusTravelsWithTheWindowNotTheParkedProfile() {
+        let departing = fixture(), arriving = fixture()
+        departing.sidebarShown = true
+        departing.togglePageFocus()
+        arriving.inheritSidebar(from: departing)
+        XCTAssertFalse(departing.pageFocused)
+        XCTAssertTrue(arriving.pageFocused)
+        XCTAssertFalse(arriving.sidebarShown)
+        arriving.togglePageFocus()
+        XCTAssertTrue(arriving.sidebarShown)
+    }
+
+    func testPageMenuTargetsOnlyVisiblePaneAndCapturedPage() throws {
+        let store = fixture()
+        let first = store.tabs[0], second = store.tabs[1]
+        let url = try XCTUnwrap(second.currentURL)
+        store.current = first.id
+        var calls = 0
+        let menu = ToolbarPageMenu(store: store, tab: second, url: url)
+        menu.run { calls += 1 }
+        XCTAssertEqual(calls, 0)
+        store.splits = [try XCTUnwrap(Split(tabs: [first.id, second.id]))]
+        menu.run { calls += 1 }
+        XCTAssertEqual(calls, 1)
+        XCTAssertTrue(store.active === second)
+        let stale = ToolbarPageMenu(store: store, tab: second, url: try XCTUnwrap(first.currentURL))
+        stale.run { calls += 1 }
+        store.profileVisible = false
+        menu.run { calls += 1 }
+        XCTAssertEqual(calls, 1)
+    }
+
     func testToolbarReportsFullAddressSlotInWindowCoordinates() {
         let store = fixture()
         store.current = store.tabs[0].id
