@@ -48,6 +48,13 @@ The Space button beside navigation shows the active Space and its live tab count
 Click to switch Spaces. Pinned and Today tabs count individually, including split panes;
 shared favourites are excluded. When space is tight, hover the icon for the full name.
 
+On a website, click **Page Menu** just left of the address. The speaker badge
+shows playing or muted audio. Mute this tab or other playing tabs, toggle Picture in
+Picture, open Reader or translation, install a site app, change the default search
+engine for all windows, adjust zoom, or open Website Settings. **Focus Mode** hides
+the sidebar and stops it appearing at the left edge. Exit from the same menu to
+restore the previous layout, or show the sidebar explicitly.
+
 Click the **Extensions** puzzle piece to the right of the address to run an extension,
 pin or unpin it, or open **Manage Extensions**. Up to three pinned icons appear beside
 the puzzle piece in wide windows. In narrow panes, use the same menu. Action popups

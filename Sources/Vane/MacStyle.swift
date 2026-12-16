@@ -90,8 +90,17 @@ struct MacSidebarSeparator: View {
 /// colours, which follow Light and Dark Mode, with the accent colour for the selected row,
 /// as Safari's address suggestions and AppKit's menus draw theirs.
 enum MacSurface {
+    static let rowRadius: CGFloat = 10
+    static let controlInk = Look.mac ? Look.inkPrimary : Look.inkSecondary
+
+    static func wash(dark: Bool, selected: Bool, hovering: Bool) -> Double {
+        if selected { return dark ? 0.17 : 0.66 }
+        if hovering { return dark ? 0.13 : 0.52 }
+        return dark ? 0.08 : 0.36
+    }
+
     /// Thin enough over `Look.barMaterial` that the blur, not a flat ground, is the surface.
-    static let fill = Color(nsColor: .windowBackgroundColor).opacity(0.55)
+    static let fill = Color(nsColor: .windowBackgroundColor).opacity(0.72)
     static let hovered = Color(nsColor: .labelColor).opacity(0.06)
 }
 
@@ -122,17 +131,14 @@ extension View {
 
 // MARK: - Sidebar rows
 
-/// The selected sidebar row in Mac style: a capsule of Liquid Glass, as Safari's sidebar
-/// marks its current tab. Static glass: the row itself answers the pointer, so the glass
-/// takes no press response, and nothing about it moves under Reduce Motion.
-struct MacRowGlass: View {
+/// Keep the bright glass rim for interactive groups. Rows share a quieter,
+/// continuous outline with the address field and favourite tiles.
+struct MacRowSelection: View {
     let radius: CGFloat
 
     var body: some View {
-        Color.clear
-            .glassEffect(.regular, in: .rect(cornerRadius: radius, style: .continuous))
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
+        MacQuietFill(shape: RoundedRectangle(cornerRadius: radius, style: .continuous),
+                     selected: true, hovering: false)
     }
 }
 
@@ -159,7 +165,7 @@ struct MacDockGlass: View {
     override var wantsUpdateLayer: Bool { true }
     override func updateLayer() {
         let dark = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
-        layer?.backgroundColor = NSColor.white.withAlphaComponent(dark ? 0.16 : 0.55).cgColor
+        layer?.backgroundColor = NSColor.white.withAlphaComponent(MacSurface.wash(dark: dark, selected: true, hovering: false)).cgColor
         layer?.cornerRadius = bounds.height / 2
         layer?.cornerCurve = .circular
     }
@@ -181,18 +187,16 @@ private struct MacQuietFill<S: InsettableShape>: View {
     let hovering: Bool
     @Environment(\.colorScheme) private var colorScheme
 
-    private var wash: Double {
-        let dark = colorScheme == .dark
-        if selected { return dark ? 0.24 : 0.7 }
-        if hovering { return dark ? 0.15 : 0.5 }
-        return dark ? 0.1 : 0.35
-    }
+    @Environment(\.displayScale) private var scale
+    @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
+        let wash = MacSurface.wash(dark: colorScheme == .dark, selected: selected, hovering: hovering)
         shape
             .fill(Color.white.opacity(wash))
             .overlay {
-                shape.strokeBorder(Color(nsColor: .labelColor).opacity(0.07), lineWidth: 0.5)
+                shape.strokeBorder(Color.primary.opacity(contrast == .increased ? 0.40 : 0.09),
+                                   lineWidth: 1 / max(1, scale))
             }
             .allowsHitTesting(false)
             .accessibilityHidden(true)

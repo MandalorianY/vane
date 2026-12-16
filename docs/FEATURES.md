@@ -83,6 +83,12 @@ Import JSON from the bottom **⋯** menu in **Library → Easels**.
 A board is 6,000 × 4,000 points and holds up to 256 items. PNG exports are at most 4,096
 pixels on the long side. Easels are local; there is no sharing or collaboration.
 
+## Share a page
+
+Click **Share** beside the toolbar star to open the macOS share sheet.
+Right-click Share or press ⇧⌘C to copy the link directly. Both actions
+remove known tracking parameters. In a narrow window, use **Page Actions**.
+
 ## Page capture
 
 Press <kbd>⇧⌘2</kbd>, choose **File → Capture a Portion of This Page**, or click Capture in

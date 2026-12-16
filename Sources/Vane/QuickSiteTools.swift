@@ -27,7 +27,7 @@ struct QuickSiteTools: View {
                 ForEach(SiteTool.allCases) { tool in
                     Button { active = tool } label: {
                         Image(systemName: tool.symbol)
-                            .frame(width: 30, height: 28)
+                            .frame(width: Look.mac ? MainToolbar.groupHeight : 30, height: MainToolbar.groupHeight)
                             .background(Look.ink(active == tool ? 0.16 : hover == tool ? 0.09 : 0), in: Circle())
                             .overlay(alignment: .topTrailing) {
                                 if tool == .settings, changed(origin) {
@@ -42,11 +42,11 @@ struct QuickSiteTools: View {
                     .onHover { inside in hover = inside ? tool : nil }
                     .popover(isPresented: Binding(get: { active == tool && visible },
                         set: { if !$0 && active == tool { active = nil } }), arrowEdge: .bottom) {
-                        SpaceToolsHooks.quickSiteControls(tab, tool)
+                        SpaceToolsHooks.quickSiteControls(tab, tool).toolbarPopoverSurface()
                     }
                 }
             }
-            .padding(.horizontal, 3)
+            .padding(.horizontal, Look.mac ? 0 : 3)
             .chromeGlass(.capsule)
             .animation(Motion.reduced ? nil : Look.quick, value: hover)
             .onChange(of: origin) { active = nil }
