@@ -2973,51 +2973,54 @@ struct PillOverflowMenu: View {
     var body: some View {
         Menu {
             if density == .menuOnly {
-                if let editAddress { Button("Edit Address", action: editAddress) }
+                if let editAddress { Button("Edit Address", systemImage: "pencil", action: editAddress) }
                 if let tab, let split = store.split(containing: tab.id) {
                     PaneSplitMenu(store: store, tab: tab, split: split)
                 }
-                if let closePane { Button("Close Tab", action: closePane) }
+                if let closePane { Button("Close Tab", systemImage: "xmark", action: closePane) }
                 Divider()
             }
             if density != .full && store.pageFocused {
-                Button("Exit Focus Mode") { store.togglePageFocus() }
+                Button("Exit Focus Mode", systemImage: "scope") { store.togglePageFocus() }
             }
             if density != .full, let tab {
-                Button("Back") { tab.back() }.disabled(!tab.canGoBack)
-                Button("Forward") { tab.forward() }.disabled(!tab.canGoForward)
-                Button(tab.loading ? "Stop Loading" : "Reload Page") {
+                Button("Back", systemImage: "arrow.left") { tab.back() }.disabled(!tab.canGoBack)
+                Button("Forward", systemImage: "arrow.right") { tab.forward() }.disabled(!tab.canGoForward)
+                Button(tab.loading ? "Stop Loading" : "Reload Page", systemImage: tab.loading ? "xmark" : "arrow.clockwise") {
                     if tab.loading { tab.stop() } else { tab.reload() }
                 }
                 Divider()
             }
             if toolbar, density != .full, let tab, tab.easelID == nil, let url = tab.currentURL {
-                ShareLink(item: CleanLink.shareURL(for: url)) { Text("Share…") }
+                ShareLink(item: CleanLink.shareURL(for: url)) { Label("Share…", systemImage: "square.and.arrow.up") }
             }
-            Button("Copy Link", action: copyLink).disabled(tab == nil)
+            Button("Copy Link", systemImage: "link", action: copyLink).disabled(tab == nil)
             if toolbar, density != .full, !store.isPrivate, let tab, tab.easelID == nil, !address.isEmpty {
-                Button(tab.kind == .favourite ? "Unfavourite Tab" : "Favourite Tab") {
+                Button(tab.kind == .favourite ? "Unfavourite Tab" : "Favourite Tab", systemImage: tab.kind == .favourite ? "star.fill" : "star") {
                     store.toggleFavourite(tab.id)
                 }
                 .disabled(store.isTabLocked(tab.id))
             }
-            Button("Browser Settings") { SettingsWindow.show() }
             if let tab, tab.easelID == nil, !address.isEmpty {
-                Button("Site Controls") { showingSiteControls = true }
+                Divider()
+                Button("Site Controls", systemImage: "slider.horizontal.3") { showingSiteControls = true }
                 if tab.readerAvailable || Reader.isOn(tab) {
-                    Button(Reader.isOn(tab) ? "Exit Reader" : "Enter Reader") { Reader.toggle(tab) }
+                    Button(Reader.isOn(tab) ? "Exit Reader" : "Enter Reader", systemImage: "doc.plaintext") { Reader.toggle(tab) }
                     ReaderPreferencesMenu(tab: tab)
                 }
-                Button(PageTranslation.title(for: tab)) { PageTranslation.toggle(tab, in: store) }
-                Button(store.isPrivate ? "Save for Offline (Unavailable in Private Browsing)" : "Save for Offline") {
+                Button(PageTranslation.title(for: tab), systemImage: "translate") { PageTranslation.toggle(tab, in: store) }
+                Divider()
+                Button(store.isPrivate ? "Save for Offline (Unavailable in Private Browsing)" : "Save for Offline", systemImage: "arrow.down.circle") {
                     Task { await ReaderHooks.saveForOffline(tab, store) }
                 }.disabled(!Reader.canSaveForOffline(tab: tab, in: store))
-                if !store.isPrivate { Button("Reading Queue") { Library.open(.readingQueue, in: store) } }
+                if !store.isPrivate { Button("Reading Queue", systemImage: "books.vertical") { Library.open(.readingQueue, in: store) } }
             }
             if let zoom, let tab {
-                Button("Actual Size (\(zoom))") { Zoom.reset(tab) }
+                Button("Actual Size (\(zoom))", systemImage: "textformat.size") { Zoom.reset(tab) }
             }
             PinnedExtensionMenu(store: store, tab: tab, anchor: overflowAnchor)
+            Divider()
+            Button("Browser Settings", systemImage: "gearshape") { SettingsWindow.show() }
         } label: {
             Image(systemName: "ellipsis")
                 .frame(width: toolbar && Look.mac ? Look.headerControl : nil,
@@ -3142,8 +3145,14 @@ private struct PinnedExtensionMenu: View {
         if !pinned.isEmpty {
             Divider()
             ForEach(pinned, id: \.uniqueIdentifier) { context in
-                Button(context.webExtension.displayName ?? "Extension") {
+                Button {
                     if let tab { host.run(context, for: tab, from: anchor.view) }
+                } label: {
+                    Label {
+                        Text(context.webExtension.displayName ?? "Extension")
+                    } icon: {
+                        ActionIcon(host: host, context: context, tab: tab, badge: nil)
+                    }
                 }
                 .disabled(tab == nil || host.action(context, for: tab)?.isEnabled == false)
             }
@@ -3185,6 +3194,32 @@ extension View {
     func toolbarPopoverSurface() -> some View { modifier(ToolbarPopoverSurface()) }
 }
 
+/// Popovers follow the browser, never the active page's tint or sidebar theme.
+package enum ToolbarMenuInk {
+    package static var detail: Color { Color.primary.opacity(0.78) }
+}
+
+/// Full-width action targets, with the same feedback in site and extension menus.
+package struct ToolbarMenuActionStyle: ButtonStyle {
+    @State private var hovering = false
+    @Environment(\.isEnabled) private var enabled
+    package init() {}
+
+    package func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .foregroundStyle(Color.primary)
+            .padding(.horizontal, 8)
+            .frame(maxWidth: .infinity, minHeight: 32, alignment: .leading)
+            .contentShape(.rect)
+            .background(Color.primary.opacity(!enabled ? 0 : configuration.isPressed ? 0.16 : hovering ? 0.09 : 0),
+                        in: .rect(cornerRadius: 7))
+            .opacity(enabled ? 1 : 0.5)
+            .onHover { hovering = $0 }
+            .animation(Motion.reduced ? nil : Look.quick, value: hovering)
+            .vaneMotionPolicy()
+    }
+}
+
 /// The toolbar always has a front door to extensions, even with no pins.
 private struct ToolbarExtensions: View {
     @ObservedObject var store: TabStore
@@ -3215,10 +3250,13 @@ private struct ToolbarExtensions: View {
             .vaneTooltip("Extensions")
             .popover(isPresented: $showing.presented(when: store.profileVisible), arrowEdge: .bottom) {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text("Extensions").font(.headline)
+                    Label("Extensions", systemImage: "puzzlepiece.extension")
+                        .font(.headline).padding(.horizontal, 8).padding(.top, 4)
+                        .accessibilityAddTraits(.isHeader)
+                    Divider()
                     if contexts.isEmpty {
                         Text(store.isPrivate ? "No extensions enabled in private windows." : "No enabled extensions.")
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(ToolbarMenuInk.detail).padding(.horizontal, 8).padding(.vertical, 4)
                     } else {
                         ScrollView {
                             VStack(spacing: 2) {
@@ -3229,7 +3267,7 @@ private struct ToolbarExtensions: View {
                         }.frame(height: min(320, CGFloat(contexts.count) * 34))
                     }
                     Divider()
-                    Button("Manage Extensions…") {
+                    Button("Manage Extensions…", systemImage: "gearshape") {
                         showing = false
                         ExtensionMenu.afterMenu {
                             guard store.profileVisible, store.extensions === host else { return }
@@ -3237,9 +3275,9 @@ private struct ToolbarExtensions: View {
                         }
                     }
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(ToolbarMenuActionStyle())
                 .font(.body)
-                .padding(14).frame(width: 352, alignment: .leading)
+                .padding(10).frame(width: 352, alignment: .leading)
                 .toolbarPopoverSurface()
             }
         }
@@ -3277,9 +3315,10 @@ private struct ToolbarExtensions: View {
                 host.togglePin(context)
             } label: {
                 Image(systemName: pinned ? "pin.fill" : "pin")
-                    .foregroundStyle(pinned ? Color.accentColor : Color.secondary)
+                    .foregroundStyle(pinned ? Color.primary : ToolbarMenuInk.detail)
                     .frame(width: 28, height: 28).contentShape(Rectangle())
             }
+            .buttonStyle(CompactControlStyle(size: 28))
             .disabled(!pinned && !host.canPin)
             .accessibilityLabel(title)
             .help(!pinned && !host.canPin ? "Unpin another extension first" : title)

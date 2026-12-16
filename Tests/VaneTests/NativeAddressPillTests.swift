@@ -22,6 +22,34 @@ import XCTest
         }
     }
 
+    func testToolbarMenuDetailContrastAcrossPageTints() throws {
+        for browser in [ColorScheme.light, .dark] {
+            for page in [ColorScheme.light, .dark] {
+                // Approximate the native material, or an opposing page beneath the contrast guard.
+                let sample = HStack(spacing: 0) {
+                    Rectangle().fill(ToolbarMenuInk.detail).frame(width: 10, height: 10)
+                    Color.clear.frame(width: 10, height: 10)
+                }
+                .toolbarPopoverSurface()
+                .environment(\.popoverScheme, browser)
+                .environment(\.colorScheme, page)
+                .background(Color(white: page == .dark ? 0.25 : 0.85))
+                let pixels = NSBitmapImageRep(cgImage: try XCTUnwrap(ImageRenderer(content: sample).cgImage))
+                func luminance(_ x: Int) throws -> Double {
+                    let color = try XCTUnwrap(pixels.colorAt(x: x, y: 5)?.usingColorSpace(.sRGB))
+                    func linear(_ channel: Double) -> Double {
+                        channel <= 0.04045 ? channel / 12.92 : pow((channel + 0.055) / 1.055, 2.4)
+                    }
+                    return 0.2126 * linear(color.redComponent) + 0.7152 * linear(color.greenComponent)
+                        + 0.0722 * linear(color.blueComponent)
+                }
+                let ink = try luminance(5), background = try luminance(15)
+                let ratio = (max(ink, background) + 0.05) / (min(ink, background) + 0.05)
+                XCTAssertGreaterThanOrEqual(ratio, 4.5, "Browser: \(browser), page: \(page)")
+            }
+        }
+    }
+
     func testToolbarPopoverPreservesNativeBackdropOnlyInGlassMode() throws {
         TestEnvironment.prepare()
         let themes = BrowserThemes.shared

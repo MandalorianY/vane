@@ -333,7 +333,7 @@ private struct ChromeMenuSurface: View {
     }
 
     private func shortcutInk(_ index: Int) -> Color {
-        guard Look.mac else { return .white.opacity(0.42) }
+        guard Look.mac else { return .white.opacity(0.74) }
         return selection.index == index ? selectedInk.opacity(0.85) : Color(nsColor: .secondaryLabelColor)
     }
 
