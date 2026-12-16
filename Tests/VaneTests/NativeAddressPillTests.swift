@@ -34,7 +34,7 @@ import XCTest
     }
 
     func testGlassAccessibilityFallbacksAndAddressCoverage() {
-        for role in [BrowserGlassRole.panel, .action, .sidebar, .editor, .address] {
+        for role in [BrowserGlassRole.panel, .action, .sidebar, .editor, .address, .utility] {
             XCTAssertEqual(role.opacity(reduceTransparency: true, increasedContrast: false), 1)
             XCTAssertEqual(role.opacity(reduceTransparency: false, increasedContrast: true), 1)
         }
@@ -161,6 +161,20 @@ import XCTest
         store.profileVisible = false
         menu.run { calls += 1 }
         XCTAssertEqual(calls, 1)
+    }
+
+    func testPaneAddressOriginExpiresWhenEditingEnds() throws {
+        let store = fixture()
+        store.current = store.tabs[0].id
+        store.splits = [try XCTUnwrap(Split(tabs: store.tabs.map(\.id)))]
+        store.toolbarAddress.fromPane = true
+        store.palette = .address
+        XCTAssertTrue(PaletteMode.address.usesToolbarAddress(in: store))
+        XCTAssertFalse(PaletteMode.address.usesSidebarAddress(in: store))
+        XCTAssertFalse(PaletteMode.newTab.usesToolbarAddress(in: store))
+        store.palette = nil
+        XCTAssertFalse(store.toolbarAddress.fromPane)
+        XCTAssertEqual(PaletteMode.address.usesSidebarAddress(in: store), !MainToolbar.shown)
     }
 
     func testToolbarReportsFullAddressSlotInWindowCoordinates() {

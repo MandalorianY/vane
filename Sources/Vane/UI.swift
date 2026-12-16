@@ -1944,6 +1944,9 @@ private struct NavigationTarget: ViewModifier {
 // the active field's rect, not the toolbar or its navigation state.
 @MainActor @Observable final class ToolbarAddressAnchor {
     var frame: CGRect = .zero
+    // A split renders a toolbar even when View > Show Toolbar is off. Only
+    // a click on that strip, not a click in the sidebar, should override it.
+    var fromPane = false
 }
 
 enum ToolbarDensity: Equatable {
@@ -2387,14 +2390,14 @@ private struct PillBody: View {
         content
         .buttonStyle(TactileButtonStyle())
         .font(Look.pillGlyph)
-        .foregroundStyle(showsProfile ? Color.white.opacity(0.95) : (plain ? MacSurface.controlInk : Look.inkSecondary))
+        .foregroundStyle(showsProfile && !Look.mac ? Color.white.opacity(0.95) : (plain ? MacSurface.controlInk : Look.inkSecondary))
         .padding(.horizontal, plain ? Look.inset : Look.pillInset)
         .frame(height: plain ? Look.headerControl : Look.pillHeight)
         .frame(maxWidth: .infinity, alignment: plain ? .center : .leading)
         // A step up under the pointer, the way a row does: the pill is a button, and a
         // button that does not react reads as a label.
         .background {
-            if showsProfile {
+            if showsProfile && !Look.mac {
                 RoundedRectangle(cornerRadius: Look.pillRadius)
                     .fill(chromeTheme.bubble.opacity(0.8))
                     .overlay {
@@ -2590,10 +2593,10 @@ private struct PillBody: View {
             }
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
-            .tint(.white)
+            .tint(Look.mac ? MacSurface.controlInk : .white)
             .padding(.horizontal, Look.captionGap)
             .padding(.vertical, Look.captionGap)
-            .background(.white.opacity(0.12), in: .capsule)
+            .background((Look.mac ? Color.primary : .white).opacity(0.12), in: .capsule)
             .fixedSize()
             .accessibilityLabel("\(store.profile.name) profile and navigation")
 
@@ -2666,6 +2669,7 @@ private struct PillBody: View {
     private func open() {
         // A split pane's own toolbar points the bar at that pane first.
         if let tab, tab !== store.active { store.focusPane(tab.id) }
+        store.toolbarAddress.fromPane = plain && close != nil
         store.palette = tab == nil && !(plain && MainToolbar.shown) ? .newTab : .address
     }
 
@@ -2972,7 +2976,7 @@ struct PillOverflowMenu: View {
                        height: toolbar && Look.mac ? Look.headerControl : nil)
                 .contentShape(.rect)
         }
-        .menuStyle(.borderlessButton).tint(showsProfile ? .white : (toolbar ? MacSurface.controlInk : Look.inkSecondary))
+        .menuStyle(.borderlessButton).tint(showsProfile && !Look.mac ? .white : (toolbar ? MacSurface.controlInk : Look.inkSecondary))
         .menuIndicator(.hidden)
         .fixedSize()
         .actionAnchor(overflowAnchor)
@@ -3117,12 +3121,14 @@ private struct ToolbarPopoverSurface: ViewModifier {
 
     func body(content: Content) -> some View {
         let scheme = browser ?? inherited
-        let solid = reduceTransparency || contrast == .increased
         content
             .foregroundStyle(Color.primary)
             .background {
+                // AppKit already supplies popover glass. Reuse the utility wash
+                // without layering a second refractive surface over its arrow.
                 (scheme == .dark ? Color(white: 0.14) : Color(white: 0.98))
-                    .opacity(solid ? 1 : 0.90)
+                    .opacity(BrowserGlassRole.utility.opacity(
+                        reduceTransparency: reduceTransparency, increasedContrast: contrast == .increased))
             }
             .environment(\.colorScheme, scheme)
     }

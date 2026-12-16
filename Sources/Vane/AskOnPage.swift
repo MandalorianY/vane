@@ -91,9 +91,9 @@ package struct AskPill: View {
     package var body: some View {
         Button(action: action) {
             Text("Ask").font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(.black)
+                .foregroundStyle(Look.mac ? PaletteResultRow.selectionInk(.accentColor) : .black)
                 .padding(.horizontal, 9).padding(.vertical, 4)
-                .background(.white, in: .rect(cornerRadius: 6))
+                .background(Look.mac ? Color.accentColor : .white, in: .rect(cornerRadius: 6))
         }
         .buttonStyle(.plain)
         // Arc's pill only shows when there is something to ask: a dimmed white block on the

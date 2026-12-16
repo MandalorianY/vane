@@ -45,6 +45,9 @@ struct AppearancePane: View {
                         .onChange(of: interfaceStyle) { Look.interfaceStyle.update(interfaceStyle) }
                         .help("Streamlined uses smaller sidebar text and tighter spacing in the sidebar and command bar. Mac adds Liquid Glass buttons, Finder's folder icon, system colours, and a roomier top row; switching to or from Mac applies the next time Vane opens.")
                 }
+                if (interfaceStyle == "mac") != Look.mac {
+                    Footnote("Quit and reopen Vane to apply the interface style.")
+                }
                 SettingsRow("Window Border", icon: "rectangle.inset.filled", tint: .blue) {
                     WindowBorderSettings(scheme: palette, themes: themes)
                 }

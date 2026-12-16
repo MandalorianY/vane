@@ -339,8 +339,13 @@ package enum Palette {
 package enum PaletteMode {
     case all, tabs, address, newTab
 
+    @MainActor func usesToolbarAddress(in store: TabStore) -> Bool {
+        self == .address && !store.isLittle && !store.libraryOpen
+            && (MainToolbar.shown || (store.toolbarAddress.fromPane && store.paneStripsShown))
+    }
+
     @MainActor func usesSidebarAddress(in store: TabStore) -> Bool {
-        self == .address && !MainToolbar.shown && store.sidebarShown && !store.libraryOpen && !store.isLittle
+        self == .address && !usesToolbarAddress(in: store) && store.sidebarShown && !store.libraryOpen && !store.isLittle
     }
 
     /// What VoiceOver calls the bar. Never drawn — the prompt below is what is drawn.
@@ -1063,6 +1068,10 @@ private struct PaletteSuggestionWatch: View, Equatable {
     private var chromeTheme: SpaceChromeTheme { spaceTheme.floating }
     @Environment(\.colorScheme) private var scheme
 
+    private var commandTint: Color? {
+        ThemeColor(hex: BrowserThemes.shared[scheme == .dark].command)?.color
+    }
+
     private var commandFill: Color {
         let dark = scheme == .dark
         let custom = ThemeColor(hex: BrowserThemes.shared[dark].command)
@@ -1144,7 +1153,7 @@ private struct PaletteSuggestionWatch: View, Equatable {
         mode.usesSidebarAddress(in: store)
     }
     private var toolbarAddress: Bool {
-        mode == .address && MainToolbar.shown && !store.isLittle && !store.libraryOpen
+        mode.usesToolbarAddress(in: store)
     }
     private var glassAddress: Bool { Look.mac && (toolbarAddress || sidebarAddress) }
 
@@ -1497,7 +1506,7 @@ private struct PaletteSuggestionWatch: View, Equatable {
             .frame(height: fieldHeight)
             .background {
                 if glassAddress {
-                    BrowserGlass(role: .editor).frame(height: Look.pillHeight)
+                    BrowserGlass(role: .editor, tint: commandTint).frame(height: Look.pillHeight)
                 }
             }
             .animation(motion(Look.quick), value: activeBang)
@@ -1531,12 +1540,12 @@ private struct PaletteSuggestionWatch: View, Equatable {
                         list(height: listHeight)
                     }
                 }
-                .background { if glassAddress { BrowserGlass(role: .panel) } }
+                .background { if glassAddress { BrowserGlass(role: .panel, tint: commandTint) } }
             }
         }
         .background {
             if Look.mac {
-                if !glassAddress { BrowserGlass(role: .panel) }
+                if !glassAddress { BrowserGlass(role: .panel, tint: commandTint) }
             } else {
                 RoundedRectangle(cornerRadius: Look.barRadius)
                     .fill(commandFill)

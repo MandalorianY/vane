@@ -595,8 +595,8 @@ private struct PeekView: View {
         // A floating surface over the whole window, like the command bar — so it takes the
         // command bar's corner and its shadow rather than inventing a second pair. Expanded,
         // it takes the page card's corner so the hand-off to the tab is seamless.
-        .clipShape(.rect(cornerRadius: shown.expanded ? Look.pageRadius : Look.barRadius))
-        .shadow(color: Look.barShadow, radius: Look.barShadowRadius, y: Look.barShadowY)
+        .clipShape(.rect(cornerRadius: shown.expanded ? Look.pageRadius : (Look.mac ? BrowserGlassRole.panel.radius : Look.barRadius)))
+        .shadow(color: BarInk.shadow, radius: Look.barShadowRadius, y: Look.barShadowY)
         .overlay(alignment: .topTrailing) {
             if let id = store.splitFullNotice {
                 NoticePill(text: "Cannot Add New Pane").shadow(color: .black.opacity(0.16), radius: 8, y: 3)
@@ -658,12 +658,18 @@ private struct PeekButton: View {
         Button(action: act) {
             Image(systemName: symbol)
                 .font(Look.peekButtonGlyph)
-                .foregroundStyle(.white)
+                .foregroundStyle(Look.mac ? Color.primary : .white)
                 .frame(width: Look.peekButtonSize, height: Look.peekButtonSize)
                 .background {
-                    Circle().fill(hovering ? Color(white: 0.16) : .black)
-                        .animation(reduced ? nil : Look.quick, value: hovering)
-                        .id(reduced)
+                    if Look.mac {
+                        BrowserGlass(role: .utility, radius: Look.peekButtonSize / 2)
+                            .overlay { Circle().fill(hovering ? Look.controlFill : .clear) }
+                            .animation(reduced ? nil : Look.quick, value: hovering)
+                    } else {
+                        Circle().fill(hovering ? Color(white: 0.16) : .black)
+                            .animation(reduced ? nil : Look.quick, value: hovering)
+                            .id(reduced)
+                    }
                 }
                 .contentShape(.circle)
         }

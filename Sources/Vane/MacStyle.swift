@@ -107,11 +107,12 @@ enum MacSurface {
 /// One glass layer per surface, behind the controls. Repeated rows and tiles
 /// use MacQuietFill instead, so scrolling never creates a glass layer per result.
 enum BrowserGlassRole: Equatable {
-    case panel, editor, address, action, sidebar
+    case panel, editor, address, action, sidebar, utility
 
     var radius: CGFloat {
         switch self {
         case .panel: 18
+        case .utility: 12
         case .editor, .address: Look.pillHeight / 2
         case .action: MacSurface.rowRadius
         case .sidebar: Look.floatingSidebarRadius
@@ -123,6 +124,7 @@ enum BrowserGlassRole: Equatable {
         switch self {
         case .editor: return 1 // Cover the resting URL underneath the editor.
         case .panel: return 0.72
+        case .utility: return 0.92
         case .address: return 0.30
         case .action: return 0.14
         case .sidebar: return 0 // The sidebar already has a Space-specific wash.
@@ -132,12 +134,14 @@ enum BrowserGlassRole: Equatable {
 
 struct BrowserGlass: View {
     let role: BrowserGlassRole
+    var radius: CGFloat? = nil
+    var tint: Color? = nil
     @Environment(\.accessibilityReduceTransparency) private var reduced
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.displayScale) private var scale
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: role.radius, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: radius ?? role.radius, style: .continuous)
         let solid = reduced || contrast == .increased
         let opacity = role.opacity(reduceTransparency: reduced, increasedContrast: contrast == .increased)
         ZStack {
@@ -146,6 +150,7 @@ struct BrowserGlass: View {
             if role == .editor { shape.fill(Color(nsColor: Look.pageGround)) }
             if !solid { Color.clear.glassEffect(.regular, in: shape) }
             if role != .editor { shape.fill(Color(nsColor: Look.pageGround).opacity(opacity)) }
+            if let tint, !solid { shape.fill(tint.opacity(0.13)) }
             if role == .editor {
                 shape.strokeBorder(Color.accentColor.opacity(solid ? 1 : 0.78), lineWidth: solid ? 3 : 2)
             } else if solid {
@@ -159,6 +164,40 @@ struct BrowserGlass: View {
         .shadow(color: role == .panel ? BarInk.shadow : .clear, radius: 22, y: 8)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+}
+
+/// Shared by Find and Ask so switching modes changes content, not materials.
+extension View {
+    package func browserUtilityPanel(legacyFill: Color) -> some View {
+        foregroundStyle(BarInk.text)
+            .background {
+                if Look.mac {
+                    BrowserGlass(role: .utility)
+                } else {
+                    RoundedRectangle(cornerRadius: Look.cardRadius)
+                        .fill(legacyFill)
+                        .background(Look.barMaterial, in: .rect(cornerRadius: Look.cardRadius))
+                        .hairline(radius: Look.cardRadius)
+                }
+            }
+            .shadow(color: Look.floatShadow, radius: Look.floatShadowRadius, y: Look.floatShadowY)
+            .barColorScheme()
+    }
+
+    package func browserNotice(radius: CGFloat, legacyFill: Color, tint: Color = .clear) -> some View {
+        background {
+            if Look.mac {
+                BrowserGlass(role: .utility, radius: radius, tint: tint)
+            } else {
+                RoundedRectangle(cornerRadius: radius)
+                    .fill(legacyFill)
+                    .background(tint.opacity(Look.toastTint), in: .rect(cornerRadius: radius))
+                    .background(Look.barMaterial, in: .rect(cornerRadius: radius))
+                    .overlay { RoundedRectangle(cornerRadius: radius).strokeBorder(Look.barStroke, lineWidth: 1) }
+                    .allowsHitTesting(false)
+            }
+        }
     }
 }
 

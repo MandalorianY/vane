@@ -3911,6 +3911,7 @@ package struct Stash {
         get { windowChrome.palette }
         set {
             let oldValue = windowChrome.palette
+            if newValue != .address { toolbarAddress.fromPane = false }
             windowChrome.palettePublisher.send(newValue)
             if newValue != oldValue { windowChrome.palette = newValue }
             if palette != nil { librarySwipeMonitor.cancelPendingActivation() }

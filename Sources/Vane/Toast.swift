@@ -366,15 +366,7 @@ struct ToastPill: View {
         .frame(minHeight: Look.toastHeight)
         // A corner, not a capsule: a capsule on a two-line pill is a lozenge. At one line
         // this radius *is* the capsule, so the short toast is unchanged.
-        .background(chromeTheme.barFill, in: .rect(cornerRadius: Look.toastHeight / 2))
-        .background(tint.opacity(Look.toastTint), in: .rect(cornerRadius: Look.toastHeight / 2))
-        .background(Look.barMaterial, in: .rect(cornerRadius: Look.toastHeight / 2))
-        .overlay {
-            RoundedRectangle(cornerRadius: Look.toastHeight / 2)
-                .strokeBorder(Look.barStroke, lineWidth: 1)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-        }
+        .browserNotice(radius: Look.toastHeight / 2, legacyFill: chromeTheme.barFill, tint: tint)
         .shadow(color: Look.floatShadow, radius: Look.floatShadowRadius, y: Look.floatShadowY)
         .onHover { hovered = $0; toasts.hover(toast, $0) }
         .onChange(of: toast.id) { _, _ in
@@ -401,7 +393,7 @@ struct ToastPill: View {
             .lineLimit(toast.sticky || toast.wraps ? 2 : 1)
             .truncationMode(.tail)
             .fixedSize(horizontal: false, vertical: true)
-            .foregroundStyle(Look.barSelectedText)
+            .foregroundStyle(Look.mac ? BarInk.text : Look.barSelectedText)
     }
 
     @ViewBuilder private func controls(_ toast: Toasts.Toast, fixed: Bool) -> some View {
@@ -413,10 +405,10 @@ struct ToastPill: View {
                 .font(Look.Typography.shortcut.font)
                 .lineLimit(2)
                 .fixedSize(horizontal: fixed, vertical: true)
-                .foregroundStyle(Look.barText)
+                .foregroundStyle(BarInk.text)
                 .padding(.horizontal, Look.inset / 2)
                 .frame(minHeight: Look.control)
-                .background(chromeTheme.barSelected, in: .capsule)
+                .background(Look.mac ? Look.controlFill : chromeTheme.barSelected, in: .capsule)
         }
         // Every toast, not only the sticky one: the pointer resting on a pill already stops
         // its clock, so by the time you are anywhere near the × it has stopped moving away.
@@ -428,7 +420,7 @@ struct ToastPill: View {
         }
         .buttonStyle(TactileButtonStyle(scales: false))
         .id(toast.id)
-        .foregroundStyle(Look.barText)
+        .foregroundStyle(BarInk.text)
         .help("Dismiss")
         .accessibilityLabel("Dismiss \(Toasts.spoken(toast.text))")
     }
@@ -481,22 +473,22 @@ struct UpdateReadyPill: View {
                 .font(Look.Typography.secondary.font)
                 .lineLimit(1).truncationMode(.tail)
                 .monospacedDigit()
-                .foregroundStyle(Look.barSelectedText)
+                .foregroundStyle(Look.mac ? BarInk.text : Look.barSelectedText)
                 .frame(maxWidth: .infinity, minHeight: Look.toastHeight)
             if expanded {
                 // Inset by the border's width: run to the edge and the two 1pt strokes
                 // overlap, leaving a brighter pixel at each end.
-                Rectangle().fill(Look.barStroke).frame(height: 1).padding(.horizontal, 1)
+                Rectangle().fill(BarInk.stroke).frame(height: 1).padding(.horizontal, 1)
                 VStack(spacing: Look.inset / 2) {
                     Toggle("Automatic Updates", isOn: $autoUpdate)
                         .toggleStyle(.checkbox)
                         .font(Look.Typography.secondary.font)
-                        .foregroundStyle(Look.barText)
+                        .foregroundStyle(BarInk.text)
                         .onChange(of: autoUpdate) { UpdaterHooks.reschedule() }
                     if let status = toast.status {
                         Text(Toasts.spoken(status))
                             .font(Look.Typography.secondary.font)
-                            .foregroundStyle(Look.barText)
+                            .foregroundStyle(BarInk.text)
                             .monospacedDigit()
                             .multilineTextAlignment(.center)
                             .frame(maxWidth: .infinity, minHeight: toast.action == nil ? Look.control : nil)
@@ -510,11 +502,11 @@ struct UpdateReadyPill: View {
                             .contentShape(.rect)
                     }
                     .buttonStyle(TactileButtonStyle(scales: false))
-                    .foregroundStyle(Look.barSelectedText)
-                    .background(chromeTheme.barSelected, in: .rect(cornerRadius: buttonRadius))
+                    .foregroundStyle(Look.mac ? BarInk.text : Look.barSelectedText)
+                    .background(Look.mac ? Look.controlFill : chromeTheme.barSelected, in: .rect(cornerRadius: buttonRadius))
                     .overlay {
                         RoundedRectangle(cornerRadius: buttonRadius)
-                            .strokeBorder(Look.barStroke, lineWidth: 1)
+                            .strokeBorder(BarInk.stroke, lineWidth: 1)
                             .allowsHitTesting(false)
                     }
                     }
@@ -523,16 +515,8 @@ struct UpdateReadyPill: View {
                 .transition(.opacity)
             }
         }
-        .background(expanded ? AnyShapeStyle(Color.black) : AnyShapeStyle(chromeTheme.barFill),
-                    in: .rect(cornerRadius: radius))
-        .background(tint.opacity(expanded ? 0 : Look.toastTint), in: .rect(cornerRadius: radius))
-        .background(Look.barMaterial, in: .rect(cornerRadius: radius))
-        .overlay {
-            RoundedRectangle(cornerRadius: radius)
-                .strokeBorder(Look.barStroke, lineWidth: 1)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-        }
+        .browserNotice(radius: radius, legacyFill: expanded ? .black : chromeTheme.barFill,
+                       tint: expanded ? .clear : tint)
         .clipShape(.rect(cornerRadius: radius))
         .shadow(color: Look.floatShadow, radius: Look.floatShadowRadius, y: Look.floatShadowY)
         .contentShape(.rect(cornerRadius: radius))
@@ -593,7 +577,7 @@ struct UpdateCompleteCard: View {
         VStack(spacing: 0) {
             Text("Update Complete")
                 .font(Look.Typography.secondary.font)
-                .foregroundStyle(Look.barSelectedText)
+                .foregroundStyle(Look.mac ? BarInk.text : Look.barSelectedText)
                 .frame(maxWidth: .infinity, minHeight: Look.toastHeight)
                 .overlay(alignment: .trailing) {
                     Button { toasts.dismiss(toast) } label: {
@@ -603,16 +587,16 @@ struct UpdateCompleteCard: View {
                             .contentShape(.rect)
                     }
                     .buttonStyle(TactileButtonStyle(scales: false))
-                    .foregroundStyle(Look.barText)
+                    .foregroundStyle(BarInk.text)
                     .padding(.trailing, Look.inset / 2)
                     .help("Dismiss")
                     .accessibilityLabel("Dismiss \(Toasts.spoken(toast.text))")
                 }
-            Rectangle().fill(Look.barStroke).frame(height: 1).padding(.horizontal, 1)
+            Rectangle().fill(BarInk.stroke).frame(height: 1).padding(.horizontal, 1)
             Button { toasts.act(toast) } label: {
                 Label(toast.action?.title ?? "See What’s New", systemImage: "heart.circle.fill")
                     .font(Look.Typography.secondary.font)
-                    .foregroundStyle(Look.barText)
+                    .foregroundStyle(BarInk.text)
                     .overlay { shimmer }
                     .frame(maxWidth: .infinity, minHeight: Look.control, alignment: .leading)
                     .padding(.horizontal, Look.inset / 2)
@@ -621,13 +605,7 @@ struct UpdateCompleteCard: View {
             .buttonStyle(TactileButtonStyle(scales: false))
             .padding(Look.inset / 2)
         }
-        .background(Color.black, in: .rect(cornerRadius: radius))
-        .overlay {
-            RoundedRectangle(cornerRadius: radius)
-                .strokeBorder(Look.barStroke, lineWidth: 1)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-        }
+        .browserNotice(radius: radius, legacyFill: .black)
         .shadow(color: Look.floatShadow, radius: Look.floatShadowRadius, y: Look.floatShadowY)
         .onHover { toasts.hover(toast, $0) }
         .onDisappear { toasts.hover(toast, false) }

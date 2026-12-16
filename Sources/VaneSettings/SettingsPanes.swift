@@ -177,6 +177,7 @@ struct CommandBarSettings: View {
                     .disabled(barTop == Look.barTop)
                     .accessibilityLabel("Reset bar position")
             }
+            Footnote("Results shown limits list rows, not favorite tiles. Bar position applies to floating search; address editing stays at the field.")
             SettingsRow("Animate results", icon: "waveform.path", tint: .blue) {
                 Toggle("", isOn: $barAnimations).labelsHidden()
             }

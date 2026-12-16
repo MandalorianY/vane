@@ -613,7 +613,7 @@ private struct OpenInButton: View {
                     Text("⌘O").font(Look.footnote.weight(.semibold))
                         .padding(.horizontal, Look.captionGap)
                         .padding(.vertical, 2)
-                        .background(.white.opacity(0.1), in: .rect(cornerRadius: 4))
+                        .background((Look.mac ? Color.primary : .white).opacity(0.1), in: .rect(cornerRadius: 4))
                         .accessibilityHidden(true)
                 }
                     .padding(.leading, Look.rowInset)
@@ -627,7 +627,7 @@ private struct OpenInButton: View {
             // No chevron on a private one: Arc's incognito has no Spaces, so there is
             // nothing to choose and a menu with one row in it would be a lie about that.
             if !store.isPrivate {
-                Rectangle().fill(.white.opacity(0.16)).frame(width: 1, height: Look.sectionGap)
+                Rectangle().fill((Look.mac ? Color.primary : .white).opacity(0.16)).frame(width: 1, height: Look.sectionGap)
                     .accessibilityHidden(true)
                 Button { LittleArc.pickSpace(store) } label: {
                     Image(systemName: "chevron.down").font(Look.caption)
@@ -641,11 +641,12 @@ private struct OpenInButton: View {
                 .accessibilityHint("Lists every Space this page can be opened in.")
             }
         }
-        .foregroundStyle(.white)
+        .foregroundStyle(Look.mac ? Color.primary : .white)
         .background {
-            chromeTheme.bubble.overlay(hovering ? Color.white.opacity(0.1) : .clear)
+            if Look.mac { MacAddressFill(hovering: hovering) }
+            else { chromeTheme.bubble.overlay(hovering ? Color.white.opacity(0.1) : .clear) }
         }
-        .clipShape(.rect(cornerRadius: Look.pillRadius))
+        .clipShape(.rect(cornerRadius: Look.mac ? Look.pillHeight / 2 : Look.pillRadius))
         .animation(reduceMotion ? nil : Look.quick, value: hovering)
         .onHover { hovering = $0 }
         .help(store.isPrivate

@@ -17,9 +17,12 @@ struct BackgroundSettings: View {
                 }
                 .labelsHidden().pickerStyle(.segmented).fixedSize()
             }
+            if Look.mac {
+                Footnote("Background controls the sidebar and empty page. Mac controls and floating panels use their own glass.")
+            }
             if themes.glass {
                 if reduceTransparency {
-                    Footnote("Glass is paused while Reduce Transparency is on in macOS.")
+                    Footnote("Background blur is paused while Reduce Transparency is on in macOS.")
                 } else {
                     let live = themes.binding(for: scheme)
                     let transparency = Binding {

@@ -327,15 +327,16 @@ private struct ChromeMenuSurface: View {
         .clipShape(.rect(cornerRadius: 10))
     }
 
-    /// Arc's menu is white on its dark bubble; Mac style's is label colour, white on the accent.
+    // Use the very same foreground decision as the command bar and tab switcher.
+    private var selectedInk: Color { PaletteResultRow.selectionInk(surfaceTheme.bubbleHover) }
     private func rowInk(_ index: Int) -> Color {
         guard Look.mac else { return .white.opacity(0.95) }
-        return selection.index == index ? .white : Color(nsColor: .labelColor)
+        return selection.index == index ? selectedInk : Color(nsColor: .labelColor)
     }
 
     private func shortcutInk(_ index: Int) -> Color {
         guard Look.mac else { return .white.opacity(0.42) }
-        return selection.index == index ? .white.opacity(0.75) : Color(nsColor: .secondaryLabelColor)
+        return selection.index == index ? selectedInk.opacity(0.85) : Color(nsColor: .secondaryLabelColor)
     }
 
     private func row(_ index: Int) -> some View {
