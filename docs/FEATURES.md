@@ -136,8 +136,7 @@ bubble; the Library opens with ⇧⌘L or the Archive menu, and its button appea
 only while something downloads. Rows are roomier, folders use Finder's folder, the command
 bar and the sidebar's menus use the system's material and colours with your accent marking
 the selected row, and with the window border hidden a hairline separates the page from the
-sidebar. Switching between Default and Streamlined updates open windows immediately;
-switching to or from Mac takes effect the next time Vane opens.
+sidebar. Switching between Default, Streamlined, and Mac updates open windows immediately.
 
 **Light and Dark.** At the top of **Settings → Appearance**, choose **System**, **Light**,
 or **Dark** for every window. A Space set to Light or Dark keeps its own appearance.

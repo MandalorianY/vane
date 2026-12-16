@@ -24,6 +24,14 @@ import XCTest
     /// sliding snapshot lands in the arrow's hidden shield, where it is never seen.
     func testBackSwipeNavigatesWithoutMovingThePage() async throws {
         TestEnvironment.prepare(); _ = NSApplication.shared
+        let loop = try await NativeFixtureApplicationLoop.acquire(activationPolicy: .accessory)
+        do {
+            try await exerciseBackSwipe()
+        } catch { try await loop.close(); throw error }
+        try await loop.close()
+    }
+
+    private func exerciseBackSwipe() async throws {
         let server = try NavigationHTTPFixture()
         defer { server.stop() }
         try await compatibilityWait { server.port != nil }
@@ -46,6 +54,12 @@ import XCTest
         web.load(URLRequest(url: try server.url("/b")))
         try await compatibilityWait { !web.isLoading && web.url?.path == "/b" && web.backForwardList.backItem != nil }
 
+        // Navigation can finish before WebKit commits its first drawing layer.
+        try await compatibilityWait {
+            reassertForeground(window)
+            guard window.isKeyWindow, web.window === window, let root = web.layer else { return false }
+            return self.layer(named: "drawing area root", in: root) != nil
+        }
         web.perform(NSSelectorFromString("_beginBackSwipeForTesting"))
         try await compatibilityWait { self.layer(named: "Gesture Swipe Root Layer", in: web.layer!) != nil }
         let swipe = try XCTUnwrap(layer(named: "Gesture Swipe Root Layer", in: web.layer!), "WebKit began its swipe")

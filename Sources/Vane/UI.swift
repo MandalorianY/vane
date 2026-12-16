@@ -1503,6 +1503,8 @@ private struct Sidebar: View {
             // AppKit's, so a tab or Space change does not re-evaluate it (see `NativeBottomRow`).
             NativeBottomRow(store: store, downloadsHover: downloadsHover, hasPreviewItems: !previewItems.isEmpty,
                             preparePreview: preparePreview, macDock: Look.mac && !pillAway)
+                // Undocked strips also cache style-dependent icon sizes and hit regions.
+                .id(Look.mac)
                 .frame(height: Look.footer)
                 .overlay(alignment: .leading) {
                     // Where a download's flight lands: the Library glyph, measured in this
@@ -1905,8 +1907,8 @@ private struct NavigationTarget: ViewModifier {
     static let prefKey = "mainWindowShowsToolbar"
     /// The strip's height, which is also how far the page's top edge moves.
     // Match the sidebar light centre and give the glass room for its edge and shadow.
-    static let height = Look.mac ? 2 * Look.lightsCentre : Look.pillHeight
-    static let groupHeight: CGFloat = Look.mac ? Look.headerControl : 28
+    static var height: CGFloat { Look.mac ? 2 * Look.lightsCentre : Look.pillHeight }
+    static var groupHeight: CGFloat { Look.mac ? Look.headerControl : 28 }
     /// With the sidebar away the lights step into the strip: in by the card's margin, and
     /// down onto the strip's centre line.
     static func lightsShift(pageGap: CGFloat) -> CGSize {

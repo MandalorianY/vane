@@ -40,7 +40,7 @@ import WebKit
     /// keep live has to load again, and this is what makes the switch feel instant.
     let cover = NSView()
     let proxy = Proxy()
-    let disc: NSView
+    private(set) var disc: NSView
     private let glyph = NSImageView()
     private var direction: CGFloat = 0
     /// Let go: WebKit's slide-off still moves the proxy, but the arrow is done.
@@ -49,10 +49,7 @@ import WebKit
     /// in from the right and the page moves less, if at all.
     var snapshot = CGRect.zero
 
-    /// Interface style › Mac (#1048) seats the arrow on Liquid Glass, like its other chrome.
-    // ponytail: reads the stored style rather than `Look.mac`, which arrives with #1048;
-    // swap to `Look.mac` once that lands. Read once, like every interface style.
-    static let glass = UserDefaults.vane.string(forKey: Look.interfaceStyleKey) == "mac"
+    static var glass: Bool { Look.mac }
 
     /// Put the arrow over `web` and point WebKit's swipe at it. Once per web view.
     @discardableResult static func attach(to web: WKWebView) -> SwipeArrow? {
@@ -75,7 +72,8 @@ import WebKit
         return arrow
     }
 
-    private override init(frame: NSRect) {
+    private static func makeDisc() -> NSView {
+        let disc: NSView
         if Self.glass {
             let glass = NSGlassEffectView()
             glass.cornerRadius = Self.radius
@@ -86,6 +84,11 @@ import WebKit
             disc.layer?.backgroundColor = NSColor(white: 0.02, alpha: 0.96).cgColor
             disc.layer?.cornerRadius = Self.radius
         }
+        return disc
+    }
+
+    private override init(frame: NSRect) {
+        disc = Self.makeDisc()
         super.init(frame: frame)
         autoresizingMask = [.width, .height]
         wantsLayer = true
@@ -224,6 +227,15 @@ import WebKit
         let travel = travel
         // A swipe keeps its side until it ends, as the page did, even past zero.
         if direction == 0, travel != 0 {
+            // The arrow lives as long as its web view. Refresh only at gesture start.
+            if (disc is NSGlassEffectView) != Self.glass {
+                let replacement = Self.makeDisc()
+                replacement.frame = disc.frame
+                replacement.isHidden = disc.isHidden
+                replaceSubview(disc, with: replacement)
+                disc = replacement
+                glyph.contentTintColor = Self.glass ? .labelColor : .white
+            }
             direction = travel > 0 ? 1 : -1
             glyph.image = NSImage(systemSymbolName: direction > 0 ? "arrow.left" : "arrow.right",
                                   accessibilityDescription: nil)

@@ -10,38 +10,40 @@ package enum Look {
     /// The hazard tape round a Developer Mode page, and its "DEV" tag.
     static let developerYellow = Color(red: 1.0, green: 0.82, blue: 0.0)
     package static let sidebarWidth: CGFloat = 228
-    /// Interface style: Default, Streamlined — a denser sidebar and command bar — or Mac, set as one
-    /// style rather than separate presets. Default and Streamlined switch live; Mac is read once
-    /// at launch (its glass chrome and row caches are built on its numbers), so moving to or
-    /// from Mac applies the next time Vane opens.
     package static let interfaceStyleKey = "interfaceStyle"
-    /// Interface style › Mac: Safari-like chrome — Liquid Glass buttons in a roomier top row,
-    /// Finder's folder icon, a hairline beside a frameless page — on Streamlined's density.
-    /// See `MacStyle.swift`.
-    package static let mac = UserDefaults.vane.string(forKey: interfaceStyleKey) == "mac"
 
-    /// SwiftUI tracks the same choice that native layout and hit testing read.
-    /// Geometry helpers also run off the main actor; keep their reads synchronous.
+    /// One observed selection for SwiftUI and synchronous native layout/hit testing.
+    /// Streamlined and Mac share compact typography but not geometry or materials.
     @Observable package final class InterfaceStyle: Sendable {
-        private let compact = Atomic(Look.mac || UserDefaults.vane.string(forKey: Look.interfaceStyleKey) == "streamlined")
+        enum Choice: Int {
+            case standard, streamlined, mac
 
-        var streamlined: Bool {
-            access(keyPath: \.streamlined)
-            return compact.load(ordering: .relaxed)
+            init(_ value: String?) {
+                switch value {
+                case "mac": self = .mac
+                case "streamlined": self = .streamlined
+                default: self = .standard
+                }
+            }
+        }
+
+        private let storage = Atomic(Choice(UserDefaults.vane.string(forKey: Look.interfaceStyleKey)).rawValue)
+
+        var choice: Choice {
+            access(keyPath: \.choice)
+            return Choice(rawValue: storage.load(ordering: .relaxed)) ?? .standard
         }
 
         @MainActor package func update(_ style: String) {
-            // Mac is fixed for this launch: a window opened in Mac keeps its density, and
-            // picking Mac waits for the next launch rather than half-applying it now.
-            guard !Look.mac, style != "mac" else { return }
-            let next = style == "streamlined"
-            guard next != streamlined else { return }
-            withMutation(keyPath: \.streamlined) { compact.store(next, ordering: .relaxed) }
+            let next = Choice(style)
+            guard next != choice else { return }
+            withMutation(keyPath: \.choice) { storage.store(next.rawValue, ordering: .relaxed) }
         }
     }
 
     package static let interfaceStyle = InterfaceStyle()
-    static var streamlined: Bool { interfaceStyle.streamlined }
+    package static var mac: Bool { interfaceStyle.choice == .mac }
+    static var streamlined: Bool { interfaceStyle.choice != .standard }
 
     /// Settings cards, the find bar, and compact popovers. Arc's card corner is tight —
     /// 5–6pt fitted to the 2x corner profile — while their rows are round; they are not one
@@ -92,7 +94,7 @@ package enum Look {
     package static let cardGap: CGFloat = 10
     /// Inside a row: from its fill to the favicon, and from the favicon to the title.
     /// Mac style gives the favicon more room from the row's edge, as Safari's sidebar does.
-    package static let rowInset: CGFloat = mac ? 14 : 10
+    package static var rowInset: CGFloat { mac ? 14 : 10 }
     package static var rowSpacing: CGFloat { mac ? 10 : streamlined ? 9 : 11 }
     /// A wandered pin's Return tile draws around the ordinary favicon slot.
     static var returnTileSize: CGFloat { rowHeight }
@@ -254,13 +256,13 @@ package enum Look {
     /// The sidebar's two fixed strips: traffic lights and navigation above, library and
     /// spaces below. Arc's top strip is 45 tall with the lights and glyphs centred at 22.5;
     /// its footer glyphs sit 24 above the window's bottom edge.
-    static let topRow: CGFloat = mac ? 36 : 28
+    static var topRow: CGFloat { mac ? 36 : 28 }
     /// Above the top row, so its centre line is `lightsCentre` below the window's edge — the
     /// line the traffic lights are brought down to in `VaneWindow`. The lights move to the
     /// row, not the row to the lights.
     static let topInset: CGFloat = 9
     /// The traffic lights' centre line, and so the top row's.
-    static let lightsCentre: CGFloat = topInset + topRow / 2
+    static var lightsCentre: CGFloat { topInset + topRow / 2 }
     /// A light's disc: AppKit's own, which fills its 14pt button edge to edge. Ours is laid
     /// exactly over it — a point smaller and the grey underneath shows as a halo.
     package static let lightDisc: CGFloat = 14
@@ -284,9 +286,9 @@ package enum Look {
     /// Above Little Arc's bar. Its row is the address pill's own height rather than the
     /// sidebar's `topRow`, so the padding that puts that row's centre on the traffic
     /// lights' line is a different number — the same line, arrived at from a taller row.
-    package static let littleTopInset: CGFloat = lightsCentre - pillHeight / 2
+    package static var littleTopInset: CGFloat { lightsCentre - pillHeight / 2 }
     /// Mac style's is a full-width glass dock, a little taller than Arc's strip.
-    package static let footer: CGFloat = mac ? 34 : 28
+    package static var footer: CGFloat { mac ? 34 : 28 }
     /// Matching end controls keep the Space strip centered in the sidebar.
     package static let footerControl: CGFloat = 32
     /// Under the footer.
@@ -431,7 +433,7 @@ package enum Look {
     /// 37×29px, arrow.left 30×24, plus 28×28).
     package static let icon = Font.system(size: 16, weight: .medium)
     /// The top row's glyphs: Mac style draws them lighter, as Safari's toolbar does.
-    static let headerIcon = mac ? Font.system(size: 15, weight: .regular) : icon
+    static var headerIcon: Font { mac ? Font.system(size: 15, weight: .regular) : icon }
     /// The address pill's two glyphs, a step smaller than the top row's (link 29×29px).
     static let pillGlyph = Font.system(size: 14, weight: .medium)
     /// A split's row: one row-height container with a pill per pane in it. The inset is what
@@ -474,12 +476,15 @@ package enum Look {
         }
     }
 
+    // Keep dynamic NSColors stable across row redraws, not across style changes.
+    private static let standardInks = (ink(0.80), ink(0.60), ink(0.45), ink(0.30), ink(0.10))
+    private static let macInks = (ink(0.87), ink(0.70), ink(0.60), ink(0.48), ink(0.07))
     /// Arc's four strengths of type on the sidebar: a tab title (#D4D5D4 on its ground),
     /// the glyphs and the host, the space name and New Tab, and Tidy | Clear.
-    package static let inkPrimary = ink(mac ? 0.87 : 0.80)
-    package static let inkSecondary = ink(mac ? 0.70 : 0.60)
-    package static let inkTertiary = ink(mac ? 0.60 : 0.45)
-    package static let inkQuiet = ink(mac ? 0.48 : 0.30)
+    package static var inkPrimary: Color { mac ? macInks.0 : standardInks.0 }
+    package static var inkSecondary: Color { mac ? macInks.1 : standardInks.1 }
+    package static var inkTertiary: Color { mac ? macInks.2 : standardInks.2 }
+    package static var inkQuiet: Color { mac ? macInks.3 : standardInks.3 }
     /// A disabled glyph (Arc's forward arrow with nowhere to go: 115 on 66).
     package static let inkDisabled = ink(0.26)
 
@@ -487,9 +492,9 @@ package enum Look {
     /// read as the same material rather than four different greys. Arc: rest and hover are
     /// one step (84 on 66), the selection two (102 on 66), and a hovered pill or tile takes
     /// the selection's step because it is a button, not a row among rows.
-    static let hoveredAlpha = mac ? 0.07 : 0.10
-    package static let hovered = ink(hoveredAlpha)
-    static let pillFill = ink(hoveredAlpha)
+    static var hoveredAlpha: Double { mac ? 0.07 : 0.10 }
+    package static var hovered: Color { mac ? macInks.4 : standardInks.4 }
+    static var pillFill: Color { hovered }
     static let selectedAlpha = 0.19
     package static let selected = ink(selectedAlpha)
     /// A selection that belongs to the user's accent rather than to the surface: the
@@ -555,7 +560,7 @@ package enum Look {
     package static let controlFill = ink(0.08)
     package static let control: CGFloat = 24
     /// The top row's buttons: Mac style seats them on 32pt glass, as roomy as Safari's.
-    static let headerControl: CGFloat = mac ? macHeaderControl : control
+    static var headerControl: CGFloat { mac ? macHeaderControl : control }
     static let macHeaderControl: CGFloat = 32
     /// Inside Mac style's glass capsules: from the capsule's end to its first target, and
     /// between targets, so a hover circle never meets the capsule's edge.
