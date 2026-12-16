@@ -4,6 +4,14 @@ import XCTest
 @testable import vane
 
 final class SpaceStripLayoutTests: XCTestCase {
+    @MainActor func testSidebarPinsWrapOnlyWhenNeeded() {
+        XCTAssertEqual(SidebarPageActions.inlineWidth(pins: 0, width: 228, target: 32), 0)
+        XCTAssertEqual(SidebarPageActions.inlineWidth(pins: 1, width: 228, target: 32), 40)
+        XCTAssertEqual(SidebarPageActions.inlineWidth(pins: 1, width: 164, target: 32), 0)
+        XCTAssertEqual(SidebarPageActions.inlineWidth(pins: 3, width: 228, target: 32), 0)
+        XCTAssertEqual(SidebarPageActions.inlineWidth(pins: 3, width: 300, target: 32), 104)
+    }
+
     @MainActor func testMacNavigationClearsTrafficLightsAtMinimumWidth() {
         for width in stride(from: SidebarWidth.minimum, through: Look.sidebarWidth, by: 1) {
             let layout = SidebarChromeLayout(width: width)

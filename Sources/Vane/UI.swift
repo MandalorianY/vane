@@ -1393,27 +1393,41 @@ struct SidebarPageActions: View {
     @ObservedObject private var changes = SiteChanges.shared
     @Environment(\.accessibilityReduceMotion) private var reduced
 
+    @WindowSidebarWidth private var width
+
+    static func inlineWidth(pins: Int, width: CGFloat, target: CGFloat) -> CGFloat {
+        guard pins > 0 else { return 0 }
+        let needed = CGFloat(pins) * target + Look.inset
+        return width - needed >= SidebarWidth.minimum ? needed : 0
+    }
+
     var body: some View {
         let host = ExtensionHost.host(for: store.profileID)
         let pins = host.pinned(private: store.isPrivate)
         let quiet = reduced || Motion.reduced
-        VStack(spacing: Look.inset) {
+        let reserved = Self.inlineWidth(pins: pins.count, width: width, target: MainToolbar.groupHeight)
+        let layout = reserved > 0 ? AnyLayout(HStackLayout(spacing: Look.inset))
+            : AnyLayout(VStackLayout(alignment: .leading, spacing: Look.inset))
+        layout {
             if let tab = store.active {
-                SidebarPageTools(store: store, tab: tab).id(tab.id)
+                SidebarPageTools(store: store, tab: tab, width: width - reserved).id(tab.id)
             }
             if !pins.isEmpty {
-                HStack(spacing: Look.inset) {
+                HStack(spacing: 0) {
                     ForEach(pins, id: \.uniqueIdentifier) { context in
                         ExtensionGlyph(host: host, tab: store.active, context: context,
                                        reduced: quiet, target: MainToolbar.groupHeight)
                     }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .fixedSize()
+                .chromeGlass(.capsule)
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel("Pinned Extensions")
                 .transition(.opacity)
             }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .environment(\.extensionSidebarWidth, width)
         .animation(quiet ? nil : Look.quick, value: pins.map(\.uniqueIdentifier))
     }
 }
@@ -1421,7 +1435,7 @@ struct SidebarPageActions: View {
 private struct SidebarPageTools: View {
     let store: TabStore
     @ObservedObject var tab: Tab
-    @WindowSidebarWidth private var width
+    let width: CGFloat
 
     var body: some View {
         // A non-web tab must not move every tab row under the pointer.
