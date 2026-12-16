@@ -2682,17 +2682,12 @@ struct ToolbarLinkPill: View {
     @ObservedObject var tab: Tab
     let copied: Bool
     let copyLink: () -> Void
+    @StateObject private var shareAnchor = HoldMenu()
     @Environment(\.accessibilityReduceMotion) private var reduced
 
     var body: some View {
         let size = MainToolbar.groupHeight
         HStack(spacing: 0) {
-            Button(action: copyLink) {
-                CopyLinkGlyph(copied: copied)
-                    .frame(width: size, height: size).contentShape(.rect)
-            }
-            .vaneTooltip(copied ? "Link Copied" : "Copy Link", shortcut: Keybindings.binding(for: .copyPageURL).display)
-            .accessibilityLabel("Copy Link")
             if !store.isPrivate {
                 let saved = tab.kind == .favourite
                 let title = saved ? "Unfavourite Tab" : "Favourite Tab"
@@ -2706,6 +2701,20 @@ struct ToolbarLinkPill: View {
                 .vaneTooltip(title, shortcut: Keybindings.binding(for: .favouriteTab).display)
                 .accessibilityLabel(title)
             }
+            Button {
+                guard let url = tab.currentURL else { return }
+                shareAnchor.share(CleanLink.shareURL(for: url))
+            } label: {
+                CopyLinkGlyph(copied: copied, symbol: "square.and.arrow.up")
+                    .frame(width: size, height: size).contentShape(.rect)
+            }
+            .overlay {
+                SecondaryClickAnchor(holder: shareAnchor) { _ in copyLink() }
+            }
+            .disabled(tab.currentURL == nil)
+            .vaneTooltip(copied ? "Link Copied" : "Share", hint: "Right-click to copy the link.")
+            .accessibilityLabel("Share")
+            .accessibilityAction(named: "Copy Link", copyLink)
         }
         .background(Look.mac ? Color.clear : Look.controlFill, in: .capsule)
         .chromeGlass(.capsule)
@@ -2982,6 +2991,9 @@ struct PillOverflowMenu: View {
                     if tab.loading { tab.stop() } else { tab.reload() }
                 }
                 Divider()
+            }
+            if toolbar, density != .full, let tab, tab.easelID == nil, let url = tab.currentURL {
+                ShareLink(item: CleanLink.shareURL(for: url)) { Text("Share…") }
             }
             Button("Copy Link", action: copyLink).disabled(tab == nil)
             if toolbar, density != .full, !store.isPrivate, let tab, tab.easelID == nil, !address.isEmpty {

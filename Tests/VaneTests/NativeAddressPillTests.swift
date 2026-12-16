@@ -203,7 +203,7 @@ import XCTest
         XCTAssertEqual(PaletteMode.address.usesSidebarAddress(in: store), !MainToolbar.shown)
     }
 
-    func testToolbarLinkPillReservesTwoTargetsButOnlyCopyInPrivateWindows() throws {
+    func testToolbarLinkPillReservesTwoTargetsButOnlyShareInPrivateWindows() throws {
         for isPrivate in [false, true] {
             let store = fixture(isPrivate: isPrivate)
             let tab = try XCTUnwrap(store.tabs.first)
