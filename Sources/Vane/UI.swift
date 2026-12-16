@@ -3150,7 +3150,9 @@ private struct FavoriteTile: View {
     if tab.inMeetCall { bits.append("in a Google Meet call") }
     if TabAudio.isMuted(tab) { bits.append("muted") } else if tab.audible { bits.append("playing audio") }
     if store.extensions.debugger.session(on: tab.id) != nil { bits.append("controlled by an extension") }
-    bits.append(tab.needsRecovery ? "paused after an unexpected stop, select to recover" : (tab.loading ? "loading" : "loaded"))
+    if tab.needsRecovery { bits.append("paused after an unexpected stop, select to recover") }
+    else if tab.sidebarSleeping { bits.append("sleeping") }
+    else { bits.append(tab.loading ? "loading" : "loaded") }
     return bits.joined(separator: ", ")
 }
 
@@ -4746,6 +4748,7 @@ private struct ShapeRow: View {
             if let folder = row.entry.folder {
                 FolderRow(store: store, folder: folder, shape: shape)
             } else if let tab {
+                let folded = shape == \TabStore.todayShape ? row.entry.folded : nil
                 // StripRow, not TabRow: a tab that is a pane of a split is drawn as the
                 // split's one row, at its lead pane's place. Which split, if any, is worked
                 // out here: this view hears every outline publication, and the row's drop
@@ -4753,6 +4756,15 @@ private struct ShapeRow: View {
                 let split = store.split(containing: tab.id)
                 StripRow(store: store, tab: tab, split: split,
                          lead: split.map { store.leadPane($0) == tab.id } ?? false)
+                    .environment(\.hasBranchDisclosure, folded != nil)
+                    .environment(\.hiddenBranchTabs, row.entry.hiddenTabCount)
+                    // Keep the disclosure above the row's selection and drag gestures.
+                    .overlay(alignment: .leading) {
+                        if let folded {
+                            BranchDisclosure(store: store, root: tab.id, folded: folded,
+                                             hiddenTabCount: row.entry.hiddenTabCount)
+                        }
+                    }
             }
         }
         .padding(.leading, CGFloat(row.depth) * Look.folderIndent)
@@ -5432,6 +5444,8 @@ private struct LivePRKey: EnvironmentKey { static let defaultValue: GitHub.Row? 
 /// Library's rows are not in it.
 private struct StripKey: EnvironmentKey { static let defaultValue: Namespace.ID? = nil }
 extension EnvironmentValues {
+    @Entry fileprivate var hasBranchDisclosure = false
+    @Entry fileprivate var hiddenBranchTabs = 0
     fileprivate var rowHovering: Bool {
         get { self[RowHoveringKey.self] }
         set { self[RowHoveringKey.self] = newValue }
@@ -6087,6 +6101,7 @@ struct SidebarTabPresentation: View {
     let renaming: Bool
     /// Compared, not read: a change here is what redraws this row. See `SidebarTabFacts`.
     var facts: SidebarTabFacts? = nil
+    @Environment(\.hasBranchDisclosure) private var hasBranchDisclosure
     @Environment(\.ghostTileMorph) private var morph
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ObservedObject private var batterySaver = BatterySaver.shared
@@ -6102,6 +6117,8 @@ struct SidebarTabPresentation: View {
                    trailingInset: Look.tabRowTrailingInset,
                    hoverChanged: { [store, tab] in Predictive.rowHovered(tab, in: store, $0) },
                    action: action) {
+            // Match the projected child indent without moving the row highlight.
+            if hasBranchDisclosure { Color.clear.frame(width: Look.folderIndent) }
             if tab.inMeetCall {
                 MeetCallIndicator(animate: !previewing && !held)
             } else {
@@ -6425,6 +6442,8 @@ package struct TabMenu: View {
             .disabled(tab.currentURL == nil)
         // Arc's own two, in Arc's order. Rename is also a double-click on the row; Duplicate
         // has no gesture at all, which is exactly why it has to be here.
+        ReopenMenu(store: store, tab: tab)
+        if tab.kind == .today { BranchMenu(store: store, tab: tab) }
         Button("Rename…") { store.renamingTab = tab.id }
         if TabActions.rename(tab) != nil {
             Button("Use the Page’s Own Title") { TidyTitles.rename(tab, to: nil) }
@@ -6823,6 +6842,12 @@ package enum TabRowGlyph: Equatable, Sendable, CaseIterable {
     }
 }
 
+extension Tab {
+    /// Recovery also parks a page, but requires an explicit recovery action.
+    var sidebarSleeping: Bool { suspended && !needsRecovery }
+    var sleepHint: String? { sidebarSleeping ? "Sleeping — saving memory and battery." : nil }
+}
+
 /// The speaker and the close button. Split out only because one expression with both of
 /// them plus the row's own modifiers stopped type-checking in reasonable time.
 ///
@@ -6831,6 +6856,7 @@ package enum TabRowGlyph: Equatable, Sendable, CaseIterable {
 /// `@Published` on the store — so one `current` write invalidated two views per row instead
 /// of one. Nothing here reads the store except the click.
 private struct TabRowTrailing: View {
+    @Environment(\.hiddenBranchTabs) private var hiddenTabs
     @Environment(\.spaceChromeTheme) private var chromeTheme
     @Environment(\.feel02PressFeedbackEnabled) private var interactiveSurface
     let store: TabStore
@@ -6862,9 +6888,34 @@ private struct TabRowTrailing: View {
             HStack(spacing: 0) {
                 debuggerGlyph
                 if tab.audible || TabAudio.isMuted(tab) { audioGlyph }
+                branchCount
+                if tab.sidebarSleeping { moon }
             }
             .foregroundStyle(Look.inkSecondary)
         }
+    }
+
+    @ViewBuilder private var branchCount: some View {
+        if hiddenTabs > 0 {
+            Text(verbatim: String(hiddenTabs))
+                .font(Look.caption.weight(.semibold)).monospacedDigit()
+                .foregroundStyle(Look.inkTertiary)
+                .fixedSize()
+                .frame(minWidth: Look.rowTarget)
+                .contentTransition(.numericText())
+                .animation(reduced ? nil : Look.quick, value: hiddenTabs)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true) // Announced by the disclosure.
+        }
+    }
+
+    private var moon: some View {
+        Image(systemName: "moon.fill")
+            .font(.system(size: 10, weight: .medium))
+            .foregroundStyle(Look.inkTertiary)
+            .rowTarget()
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 
     private var debuggerGlyph: some View {
@@ -6895,24 +6946,27 @@ private struct TabRowTrailing: View {
                 .vaneTooltip(TabAudio.isMuted(tab) ? "Unmute Tab" : "Mute Tab")
                 .accessibilityLabel(TabAudio.isMuted(tab) ? "Unmute \(tab.title)" : "Mute \(tab.title)")
             }
+            branchCount
             // On a split's row the glyph is about the *pane*, which is closed whatever
             // section its tab is in — a pane is not a pin. The table knows that; it is
             // an input to it rather than a special case around it, so `TabStore.close`
             // reaches the same answer for the same row.
+            // The sleeping badge shares the close slot so hovering doesn't shift the title.
             ZStack(alignment: .trailing) {
+                if tab.sidebarSleeping && !hovering { moon.transition(.opacity) }
                 if hovering || closeBuilt {
-                    // On the button, so the other rows on screen start no task.
-                    closeButton(closing).task(id: hovering) {
-                        guard !hovering, (try? await Task.sleep(for: .seconds(1))) != nil, !hovering else { return }
-                        closeBuilt = false
-                    }
+                    closeButton(closing)
+                        .opacity(hovering ? 1 : 0)
+                        .task(id: hovering) {
+                            guard !hovering, (try? await Task.sleep(for: .seconds(1))) != nil, !hovering else { return }
+                            closeBuilt = false
+                        }
                 }
             }
-            // Hidden, the × gives its width back to the title; under the pointer it takes
-            // it again and the title shortens beside it.
-            .frame(width: hovering ? Look.rowTarget : 0, height: Look.rowTarget, alignment: .trailing)
+            .frame(width: hovering || tab.sidebarSleeping ? Look.rowTarget : 0,
+                   height: Look.rowTarget, alignment: .trailing)
             .clipped()
-            .opacity(hovering ? 1 : 0)
+            .animation(reduced ? nil : Look.quick, value: tab.sidebarSleeping)
             .onChange(of: hovering) { _, inside in
                 if inside { closeBuilt = true } else { closeHovering = false }
             }
@@ -6948,7 +7002,7 @@ private struct TabRowTrailing: View {
             .allowsHitTesting(hovering)
             .disabled(!hovering)
             .accessibilityHidden(!hovering)
-            // The frame around it already fades; a second fade would square the opacity.
+            // Visibility is driven by the opacity in the shared slot.
             .transition(.identity)
     }
 }
