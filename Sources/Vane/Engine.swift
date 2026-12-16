@@ -764,8 +764,7 @@ package struct TitleReveal: Equatable, Sendable {
     /// are, and both are written down so they come back after a relaunch. Almost everything
     /// that used to ask "is this pinned?" means this.
     package var stays: Bool { kind != .today }
-    /// True while this tab has no live page — see `suspend()`. Published so anything that
-    /// wants to badge the strip can, but nothing does: suspension is meant to be invisible.
+    /// True while this tab has no live page. Sidebar rows observe this without waking it.
     @Published package private(set) var suspended = false {
         didSet { if suspended { previewSnapshot = nil } }
     }

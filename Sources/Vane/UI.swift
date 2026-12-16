@@ -3691,7 +3691,9 @@ private struct FavoriteTile: View {
     if tab.inMeetCall { bits.append("in a Google Meet call") }
     if TabAudio.isMuted(tab) { bits.append("muted") } else if tab.audible { bits.append("playing audio") }
     if store.extensions.debugger.session(on: tab.id) != nil { bits.append("controlled by an extension") }
-    bits.append(tab.needsRecovery ? "paused after an unexpected stop, select to recover" : (tab.loading ? "loading" : "loaded"))
+    if tab.needsRecovery { bits.append("paused after an unexpected stop, select to recover") }
+    else if tab.sidebarSleeping { bits.append("sleeping") }
+    else { bits.append(tab.loading ? "loading" : "loaded") }
     return bits.joined(separator: ", ")
 }
 
@@ -7384,6 +7386,12 @@ package enum TabRowGlyph: Equatable, Sendable, CaseIterable {
     }
 }
 
+extension Tab {
+    /// Recovery also parks a page, but requires an explicit recovery action.
+    var sidebarSleeping: Bool { suspended && !needsRecovery }
+    var sleepHint: String? { sidebarSleeping ? "Sleeping — saving memory and battery." : nil }
+}
+
 /// The speaker and the close button. Split out only because one expression with both of
 /// them plus the row's own modifiers stopped type-checking in reasonable time.
 ///
@@ -7423,9 +7431,19 @@ private struct TabRowTrailing: View {
             HStack(spacing: 0) {
                 debuggerGlyph
                 if tab.audible || TabAudio.isMuted(tab) { audioGlyph }
+                if tab.sidebarSleeping { moon }
             }
             .foregroundStyle(Look.inkSecondary)
         }
+    }
+
+    private var moon: some View {
+        Image(systemName: "moon.fill")
+            .font(.system(size: 10, weight: .medium))
+            .foregroundStyle(Look.inkTertiary)
+            .rowTarget()
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 
     private var debuggerGlyph: some View {
@@ -7460,20 +7478,22 @@ private struct TabRowTrailing: View {
             // section its tab is in — a pane is not a pin. The table knows that; it is
             // an input to it rather than a special case around it, so `TabStore.close`
             // reaches the same answer for the same row.
+            // The sleeping badge shares the close slot so hovering doesn't shift the title.
             ZStack(alignment: .trailing) {
+                if tab.sidebarSleeping && !hovering { moon.transition(.opacity) }
                 if hovering || closeBuilt {
-                    // On the button, so the other rows on screen start no task.
-                    closeButton(closing).task(id: hovering) {
-                        guard !hovering, (try? await Task.sleep(for: .seconds(1))) != nil, !hovering else { return }
-                        closeBuilt = false
-                    }
+                    closeButton(closing)
+                        .opacity(hovering ? 1 : 0)
+                        .task(id: hovering) {
+                            guard !hovering, (try? await Task.sleep(for: .seconds(1))) != nil, !hovering else { return }
+                            closeBuilt = false
+                        }
                 }
             }
-            // Hidden, the × gives its width back to the title; under the pointer it takes
-            // it again and the title shortens beside it.
-            .frame(width: hovering ? Look.rowTarget : 0, height: Look.rowTarget, alignment: .trailing)
+            .frame(width: hovering || tab.sidebarSleeping ? Look.rowTarget : 0,
+                   height: Look.rowTarget, alignment: .trailing)
             .clipped()
-            .opacity(hovering ? 1 : 0)
+            .animation(reduced ? nil : Look.quick, value: tab.sidebarSleeping)
             .onChange(of: hovering) { _, inside in
                 if inside { closeBuilt = true } else { closeHovering = false }
             }
@@ -7509,7 +7529,7 @@ private struct TabRowTrailing: View {
             .allowsHitTesting(hovering)
             .disabled(!hovering)
             .accessibilityHidden(!hovering)
-            // The frame around it already fades; a second fade would square the opacity.
+            // Visibility is driven by the opacity in the shared slot.
             .transition(.identity)
     }
 }
