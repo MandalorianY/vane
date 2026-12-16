@@ -336,8 +336,10 @@ struct SiteControlPopover: View {
                 Text(model.blocking ? "Content blocking enabled" : "Content blocking disabled")
                     .font(.headline)
                 ForEach(rows.filter { $0.id == .blocker }) { SiteControlRow(row: $0, tab: tab) }
-                Text("Blocked tracker counts are unavailable for this page.")
-                    .font(.caption).foregroundStyle(.secondary)
+                if let origin = tab.currentURL.flatMap(SiteBoosts.origin) {
+                    Divider()
+                    bannerControls(origin)
+                }
                 Button("Filter Lists and Diagnostics…") { afterDismiss(.blockerSettings) }
                 Button("Clear Site Data…") { afterDismiss(.clearData) }
             case .tweaks:
@@ -392,6 +394,25 @@ struct SiteControlPopover: View {
         .alert("Could not save website settings", isPresented: $failed) { Button("OK") {} }
     }
 
+    private func bannerControls(_ origin: String) -> some View {
+        let inherited = CookieBannerMode.setting(tab.profileID)
+        return VStack(alignment: .leading, spacing: 5) {
+            Picker("Cookie banners", selection: Binding<CookieBannerMode?>(
+                get: { SitePolicy.read(origin, tab: tab).cookieBanners },
+                set: { mode in
+                    var next = SitePolicy.read(origin, tab: tab)
+                    next.cookieBanners = mode
+                    save(next, origin: origin, reload: false)
+                }
+            )) {
+                Text("Default: " + inherited.title).tag(nil as CookieBannerMode?)
+                ForEach(CookieBannerMode.allCases, id: \.self) { Text($0.title).tag(Optional($0)) }
+            }
+            Text(CookieBannerMode.result(for: tab) ?? "Hide notices makes no choice. Reject optional also clicks recognized refusal buttons.")
+                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
     private func options(_ origin: String, model: SiteControlModel) -> some View {
         let policy = SitePolicy.read(origin, tab: tab)
         func binding(_ key: WritableKeyPath<SitePolicy, Bool>) -> Binding<Bool> {
@@ -409,6 +430,7 @@ struct SiteControlPopover: View {
                  "Act as Chrome on this host. Reloads the page; streaming may stop working.")
                 .font(.caption).foregroundStyle(.secondary)
             Divider()
+            bannerControls(origin)
             Toggle("Enable JavaScript", isOn: binding(\.javascript))
             if !tab.isPrivate {
                 if policy.inactive(for: tab.profileID) {
@@ -424,7 +446,7 @@ struct SiteControlPopover: View {
         }.toggleStyle(.switch).controlSize(.small).padding(.horizontal, Look.rowInset).padding(.vertical, 6)
     }
 
-    private func save(_ policy: SitePolicy, origin: String, reset: Bool = false) {
+    private func save(_ policy: SitePolicy, origin: String, reset: Bool = false, reload: Bool = true) {
         guard !saving, SiteControl.stillShows(tab), let scope = SitePermissions.scope(for: tab) else { return }
         saving = true
         Task { @MainActor in
@@ -448,7 +470,7 @@ struct SiteControlPopover: View {
                     }
                 }
                 SiteChanges.shared.bump()
-                tab.reload()
+                if reload { tab.reload() }
             } catch { failed = true }
         }
     }

@@ -1,5 +1,6 @@
 import SwiftUI
 import WebKit
+import VaneCore
 
 package enum SiteTool: String, CaseIterable, Identifiable {
     case privacy = "Privacy Report", tweaks = "Page Tweaks", settings = "Website Settings"
@@ -61,8 +62,54 @@ struct QuickSiteTools: View {
     }
 }
 
+/// Independent from network cookie blocking. Automatic refusal is opt-in.
+package enum CookieBannerMode: String, Codable, CaseIterable, Sendable {
+    case off, hide, reject
+
+    package var title: String {
+        switch self {
+        case .off: "Off"
+        case .hide: "Hide notices"
+        case .reject: "Reject optional"
+        }
+    }
+
+    @MainActor static func key(_ profile: UUID) -> String { ProfileManager.defaultsKey("cookieBannerMode", profile) }
+
+    @MainActor package static func setting(_ profile: UUID) -> Self {
+        guard profile != Profile.incognito.id else { return .hide }
+        return UserDefaults.vane.string(forKey: key(profile)).flatMap(Self.init(rawValue:)) ?? .hide
+    }
+
+    @MainActor package static func set(_ mode: Self, for profile: UUID) {
+        guard profile != Profile.incognito.id else { return }
+        UserDefaults.vane.set(mode.rawValue, forKey: key(profile))
+        refresh(profile)
+        BlockerStatus.shared.revision &+= 1
+        SiteChanges.shared.bump()
+    }
+
+    @MainActor static func refresh(_ profile: UUID, origin: String? = nil) {
+        for doc in SiteBoosts.documents.values {
+            guard let tab = doc.tab, tab.profileID == profile, origin == nil || doc.origin == origin else { continue }
+            SiteBoosts.apply(to: tab, document: doc)
+        }
+    }
+
+    @MainActor package static func result(for tab: Tab) -> String? {
+        guard let doc = SiteBoosts.document(for: tab), doc.origin == tab.currentURL.flatMap(SiteBoosts.origin) else { return nil }
+        switch doc.bannerResult {
+        case "clicked": return "Clicked a reject button on this page."
+        case "hidden": return "Notice hidden. No consent choice made."
+        case "review": return "A cookie prompt may need your input."
+        default: return nil
+        }
+    }
+}
+
 /// Origin-scoped preferences supplement, rather than replace, WebKit and Vane's other rules.
 package struct SitePolicy: Codable, Equatable, Sendable {
+    package var cookieBanners: CookieBannerMode?
     package var javascript = true
     package var pauseAutoplay = false
     package var blockFonts = false
@@ -88,6 +135,7 @@ package struct SitePolicy: Codable, Equatable, Sendable {
     @MainActor package func save(_ origin: String, tab: Tab) async throws {
         guard tab.currentURL.flatMap(SiteBoosts.origin) == origin else { return }
         let profile = tab.profileID
+        let oldBanners = Self.read(origin, tab: tab).cookieBanners
         if tab.isPrivate {
             guard !blockCookies && !blockFonts else { return }
             Self.ephemeral[origin] = self == SitePolicy() ? nil : self
@@ -109,6 +157,7 @@ package struct SitePolicy: Codable, Equatable, Sendable {
             else { UserDefaults.vane.set(try JSONEncoder().encode(next), forKey: Self.key(profile)) }
             if changed { Blocker.reattachAll() }
         }
+        if oldBanners != cookieBanners { CookieBannerMode.refresh(profile, origin: origin) }
         SiteChanges.shared.bump()
     }
 

@@ -4,6 +4,20 @@ import WebKit
 @testable import VaneSpaceTools
 
 @MainActor final class QuickSiteTests: XCTestCase {
+    func testCookieBannerDefaultsAndLegacySettings() throws {
+        let old = Data(#"{"javascript":false,"pauseAutoplay":true,"blockFonts":false,"blockCookies":true}"#.utf8)
+        let decoded = try JSONDecoder().decode(SitePolicy.self, from: old)
+        XCTAssertNil(decoded.cookieBanners)
+        XCTAssertFalse(decoded.javascript)
+        XCTAssertTrue(decoded.blockCookies)
+        let profile = UUID()
+        defer { UserDefaults.vane.removeObject(forKey: CookieBannerMode.key(profile)) }
+        CookieBannerMode.set(.reject, for: profile)
+        XCTAssertEqual(CookieBannerMode.setting(profile), .reject)
+        XCTAssertEqual(CookieBannerMode.setting(UUID()), .hide)
+        XCTAssertEqual(CookieBannerMode.setting(Profile.incognito.id), .hide)
+    }
+
     func testTweaksPreserveAdvancedBoostAndHiddenElements() {
         var value = SiteBoost(font: "Georgia", textScale: 1.2, hidden: ["#banner"], css: "p { color: red }", script: "custom")
         value.unstick = true
@@ -27,6 +41,7 @@ import WebKit
         var policy = SitePolicy()
         policy.blockCookies = true
         policy.blockFonts = true
+        policy.cookieBanners = .reject
         policy.javascript = false
         policy.pauseAutoplay = true
         try await policy.save(origin, tab: tab)
@@ -49,11 +64,13 @@ import WebKit
         let origin = "https://private.example"
         tab.park(url: URL(string: origin)!, .init())
         var policy = SitePolicy()
+        policy.cookieBanners = .reject
         policy.javascript = false
         try await policy.save(origin, tab: tab)
         XCTAssertFalse(SitePolicy.read(origin, tab: tab).javascript)
         XCTAssertNil(SitePolicy.policies(tab.profileID)[origin])
         SitePolicy.endSession()
         XCTAssertTrue(SitePolicy.read(origin, tab: tab).javascript)
+        XCTAssertNil(SitePolicy.read(origin, tab: tab).cookieBanners)
     }
 }

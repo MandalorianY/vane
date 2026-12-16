@@ -33,6 +33,11 @@ extension SiteBoosts {
                 let result = await runScript(document: doc)
                 if documents[doc.tabID] === doc, let tab = doc.tab { SiteBoostEditor.report(result, tab: tab) }
             }
+        case "cookieBanner":
+            guard let doc = documents[tab.id], doc.token == token, let status = body["status"] as? String,
+                  ["", "clicked", "hidden", "review"].contains(status) else { return }
+            doc.bannerResult = status
+            SiteChanges.shared.bump()
         case "pick":
             guard let doc = documents[tab.id], doc.token == token,
                   let selector = body["selector"] as? String, !selector.isEmpty,
@@ -188,6 +193,7 @@ extension SiteBoostScripts {
       const sizes = new Map();
       let sizeObserver = null, sizeFrame = null, textScale = 1, alive = true, applyQueued = false;
       const post = (kind, extra = {}) => window.webkit.messageHandlers.vaneBoost.postMessage({kind, stamp, origin, token, ...extra});
+      \#(cookieBanners)
       const selectable = el => el && el.parentElement && el.getRootNode() === document &&
         el !== document.body && document.body?.contains(el) && !el.hasAttribute('data-vane-zap');
       const selector = el => {
@@ -276,7 +282,8 @@ extension SiteBoostScripts {
         document.adoptedStyleSheets = sheets;
       };
       document.addEventListener('DOMContentLoaded', () => { if (unstick) updateHeaders(); }, {once:true});
-      const apply = (css, scale = 1, pauseMedia = false) => {
+      const apply = (css, scale = 1, pauseMedia = false, bannerMode) => {
+        banners.set(bannerMode);
         pauseUntilInput = pauseMedia;
         if (pauseMedia && !interacted) document.querySelectorAll('video,audio').forEach(pause);
         clearSizes();
@@ -415,7 +422,7 @@ extension SiteBoostScripts {
       const api = window.__vaneBoost = {apply, selector, zap, post, zapping:false};
       Object.defineProperty(api, 'documentToken', {value:token});
       window.addEventListener('pagehide', () => {
-        alive = false; zapOff();
+        alive = false; banners.suspend(); zapOff();
         headerObserver.disconnect();
         if (headerFrame !== null) cancelAnimationFrame(headerFrame);
         headerFrame = null;
