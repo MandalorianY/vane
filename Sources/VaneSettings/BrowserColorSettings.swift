@@ -3,10 +3,11 @@ import vane
 import VaneSettingsKit
 
 struct BrowserColorSettings: View {
-    @ObservedObject var selection: SettingsSelection
+    // Previewing the other palette never redirects controls in the parent pane.
+    @State private var editingPalette: ColorScheme?
     @Environment(\.colorScheme) private var browserScheme
     @Bindable private var themes = BrowserThemes.shared
-    private var scheme: ColorScheme { selection.editingPalette ?? browserScheme }
+    private var scheme: ColorScheme { themes.separate ? editingPalette ?? browserScheme : browserScheme }
     private var colors: Binding<BrowserColors> { themes.binding(for: scheme) }
     private var paletteName: String { scheme == .dark ? "Dark" : "Light" }
 
@@ -18,7 +19,7 @@ struct BrowserColorSettings: View {
                         Text("Editing").font(Look.footnote).foregroundStyle(.secondary)
                         Picker("Palette to edit", selection: Binding(
                             get: { scheme },
-                            set: { themes.finishPreview(); selection.editingPalette = $0 })) {
+                            set: { themes.finishPreview(); editingPalette = $0 })) {
                             Text("Light").tag(ColorScheme.light)
                             Text("Dark").tag(ColorScheme.dark)
                         }
@@ -41,12 +42,7 @@ struct BrowserColorSettings: View {
         }
         .padding(.top, Look.inset * 2)
         .animation(Motion.reduced ? nil : Look.quick, value: themes.separate)
-        .onAppear {
-            if themes.separate && selection.editingPalette == nil { selection.editingPalette = browserScheme }
-        }
-        .onChange(of: themes.separate) {
-            selection.editingPalette = themes.separate ? browserScheme : nil
-        }
+        .onChange(of: themes.separate) { editingPalette = nil }
         .onDisappear { themes.finishPreview() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
             themes.finishPreview()

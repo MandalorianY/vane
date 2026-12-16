@@ -468,6 +468,7 @@ private final class ThemeGrainSurface: NSView {
 /// A Space's wash, for VaneWindows' welcome preview. `ThemeWashView` stays internal: its
 /// animatable data is `ThemeWash`'s vector arithmetic, which nothing outside vane animates.
 package struct SpaceWashView: View {
+    private var backgroundGlass = BackgroundGlassPolicy()
     let space: Space?
     let fallback: Profile
     let profiles: [Profile]
@@ -479,7 +480,7 @@ package struct SpaceWashView: View {
 
     package var body: some View {
         ThemeWashView(wash: ThemeWash.space(space, fallback: fallback, profiles: profiles, systemDark: systemDark,
-                                            glass: BrowserThemes.shared.glass))
+                                            glass: backgroundGlass.enabled(isPrivate: fallback.id == Profile.incognito.id)))
     }
 }
 

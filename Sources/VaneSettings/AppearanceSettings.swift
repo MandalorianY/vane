@@ -15,14 +15,13 @@ struct AppearancePane: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Look.inset * 1.5) {
-            let palette = themes.separate ? selection.editingPalette ?? scheme : scheme
             BrowserLookSettings()
             SettingsCard {
                 Button {
                     selection.id = "appearanceColors"
                 } label: {
                     SettingsRow("Colors", icon: "paintpalette.fill", tint: .pink) {
-                        if let color = themes[palette == .dark].sidebarColor {
+                        if let color = themes.surface(dark: scheme == .dark).sidebarColor {
                             Circle().fill(color.color).frame(width: 14, height: 14)
                                 .overlay(Circle().strokeBorder(.secondary.opacity(0.5)))
                                 .accessibilityHidden(true)
@@ -46,9 +45,9 @@ struct AppearancePane: View {
                         .help("Streamlined uses smaller sidebar text and tighter spacing in the sidebar and command bar. Mac adds Liquid Glass buttons, Finder's folder icon, system colours, and a roomier top row.")
                 }
                 SettingsRow("Window Border", icon: "rectangle.inset.filled", tint: .blue) {
-                    WindowBorderSettings(scheme: palette, themes: themes)
+                    WindowBorderSettings(scheme: scheme, themes: themes)
                 }
-                BackgroundSettings(scheme: palette, themes: themes)
+                BackgroundSettings(scheme: scheme, themes: themes)
                 SettingsRow("Fonts", icon: "textformat", tint: .purple) {
                     WebFontSettings()
                 }
@@ -90,7 +89,6 @@ struct AppearancePane: View {
             HStack {
                 Spacer()
                 Button("Reset Browser Theme") {
-                    selection.editingPalette = nil
                     themes.reset()
                     BrowserAppearance.system.apply()
                 }

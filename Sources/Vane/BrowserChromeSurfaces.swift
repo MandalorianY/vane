@@ -1,6 +1,31 @@
 import AppKit
 import SwiftUI
 
+/// Background is independent of the interface style. Temporary accessibility
+/// overrides must not rewrite the saved glass preference or the user's slider.
+package struct BackgroundGlassPolicy: DynamicProperty {
+    @Environment(\.accessibilityReduceTransparency) private var reduced
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    package init() {}
+
+    package enum Pause: Equatable {
+        case reduceTransparency, increaseContrast
+    }
+
+    package var pause: Pause? {
+        reduced ? .reduceTransparency : contrast == .increased ? .increaseContrast : nil
+    }
+
+    static func resolve(requested: Bool, isPrivate: Bool, pause: Pause?) -> Bool {
+        requested && !isPrivate && pause == nil
+    }
+
+    @MainActor func enabled(isPrivate: Bool) -> Bool {
+        Self.resolve(requested: BrowserThemes.shared.glass, isPrivate: isPrivate, pause: pause)
+    }
+}
+
 /// Shared chrome geometry for the live browser and the guided sample.
 package struct SidebarChrome<Content: View>: View {
     @ViewBuilder var content: Content

@@ -3,7 +3,7 @@ import vane
 import VaneSettingsKit
 
 struct BackgroundSettings: View {
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    private var backgroundGlass = BackgroundGlassPolicy()
     let scheme: ColorScheme
     @Bindable var themes: BrowserThemes
 
@@ -21,9 +21,12 @@ struct BackgroundSettings: View {
                 Footnote("Background controls the sidebar and empty page. Mac controls and floating panels use their own glass.")
             }
             if themes.glass {
-                if reduceTransparency {
+                switch backgroundGlass.pause {
+                case .reduceTransparency:
                     Footnote("Background blur is paused while Reduce Transparency is on in macOS.")
-                } else {
+                case .increaseContrast:
+                    Footnote("Background blur is paused while Increase Contrast is on in macOS.")
+                case nil:
                     let live = themes.binding(for: scheme)
                     let transparency = Binding {
                         live.wrappedValue.shownTransparency(dark: scheme == .dark)
@@ -82,14 +85,7 @@ struct WindowBorderSettings: View {
                 }
                 .accessibilityLabel("Customize window border")
                 .help("Customize window border")
-                .popover(isPresented: $editing) {
-                    editor
-                        // A colour choice is a border choice: keep it painting when it later
-                        // goes back to following the sidebar, instead of the untouched 0.
-                        .onChange(of: colors.wrappedValue.border) {
-                            if storedOpacity == nil { storedOpacity = BrowserPageFrame.defaultOpacity }
-                        }
-                }
+                .popover(isPresented: $editing) { editor }
             }
             Picker("Window Border", selection: $hidden) {
                 Text("No Border").tag(true)
@@ -102,10 +98,20 @@ struct WindowBorderSettings: View {
         .animation(Motion.reduced ? nil : Look.quick, value: hidden)
     }
 
+    // Only an explicit edit should opt into a visible border. A scheme switch
+    // or a reset can change the observed swatch without any user edit.
+    private var border: Binding<String> {
+        Binding(get: { colors.wrappedValue.border }, set: { value in
+            guard value != colors.wrappedValue.border else { return }
+            colors.border.wrappedValue = value
+            if storedOpacity == nil { storedOpacity = BrowserPageFrame.defaultOpacity }
+        })
+    }
+
     private var editor: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(themes.separate ? (scheme == .dark ? "Border color · Dark" : "Border color · Light") : "Border color").font(.headline)
-            AppearancePalette(hex: colors.border, customLabel: "Custom border color", resetLabel: "Follow sidebar", finish: themes.finishPreview)
+            AppearancePalette(hex: border, customLabel: "Custom border color", resetLabel: "Follow sidebar", finish: themes.finishPreview)
             Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 10) {
                 GridRow {
                     Text("Opacity")

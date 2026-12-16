@@ -18,7 +18,7 @@ extension SettingsHooks {
             .init(id: "appearance", title: "Appearance", icon: "paintpalette",
                   pane: { AnyView(AppearancePane(selection: $0)) }),
             .init(id: "appearanceColors", title: "Colors", icon: "paintpalette", parent: "appearance",
-                  pane: { AnyView(BrowserColorSettings(selection: $0)) }),
+                  pane: { _ in AnyView(BrowserColorSettings()) }),
             .init(id: "icloud", title: "iCloud", icon: "icloud",
                   pane: { _ in SyncHooks.iCloudPane() }),
             .init(id: "advanced", title: "Advanced", icon: "slider.horizontal.3",

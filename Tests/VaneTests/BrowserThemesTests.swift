@@ -40,6 +40,27 @@ final class BrowserThemesTests: XCTestCase {
         }
     }
 
+    @MainActor func testBackgroundGlassOverridesNeverRewriteSavedTransparency() throws {
+        let suite = "vane.tests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let themes = BrowserThemes(defaults: defaults)
+        themes[false].transparency = 0.75
+        for requested in [false, true] {
+            themes.glass = requested
+            for isPrivate in [false, true] {
+                for pause: BackgroundGlassPolicy.Pause? in [.reduceTransparency, .increaseContrast, nil] {
+                    let glass = BackgroundGlassPolicy.resolve(requested: themes.glass, isPrivate: isPrivate, pause: pause)
+                    let expected = requested && !isPrivate && pause == nil ? 0.25 : 1
+                    XCTAssertEqual(themes[false].backgroundOpacity(glass: glass, dark: false), expected)
+                }
+            }
+            let saved = BrowserThemes(defaults: defaults)
+            XCTAssertEqual(saved.glass, requested)
+            XCTAssertEqual(saved[false].transparency, 0.75)
+        }
+    }
+
     func testBackgroundStyleIsIndependentOfColorSource() {
         var colors = BrowserColors()
         for perSpace in [true, false] {

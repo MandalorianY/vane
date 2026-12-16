@@ -1068,13 +1068,14 @@ private struct PaletteSuggestionWatch: View, Equatable {
     private var chromeTheme: SpaceChromeTheme { spaceTheme.floating }
     @Environment(\.colorScheme) private var scheme
 
-    private var commandTint: Color? {
-        ThemeColor(hex: BrowserThemes.shared[scheme == .dark].command)?.color
+    private var commandColor: ThemeColor? {
+        ThemeColor(hex: BrowserThemes.shared.surface(dark: scheme == .dark).command)
     }
+    private var commandTint: Color? { commandColor?.color }
 
     private var commandFill: Color {
         let dark = scheme == .dark
-        let custom = ThemeColor(hex: BrowserThemes.shared[dark].command)
+        let custom = commandColor
         guard let tint = custom ?? chromeTheme.sidebar else { return Color(nsColor: Look.pageGround) }
         let hsl = tint.hsl
         // Preserve the difference between black, gray and white while keeping text legible.

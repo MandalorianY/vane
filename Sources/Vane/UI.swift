@@ -753,6 +753,7 @@ private struct SidebarSlideInertness: ViewModifier {
 
 /// Width changes relayout the surface without rebuilding its sidebar content.
 private struct SidebarSurfaceLayout: ViewModifier {
+    private var backgroundGlass = BackgroundGlassPolicy()
     @WindowSidebarWidth private var width
     let store: TabStore
     let visible: Bool
@@ -771,8 +772,7 @@ private struct SidebarSurfaceLayout: ViewModifier {
             .clipShape(.rect(cornerRadius: floating ? Look.floatingSidebarRadius : 0))
             .background {
                 ZStack {
-                    // Reduce Transparency is the blur view's own job, as it always was.
-                    if floating && !store.isPrivate && BrowserThemes.shared.glass {
+                    if floating && backgroundGlass.enabled(isPrivate: store.isPrivate) {
                         if Look.mac { BrowserGlass(role: .sidebar) }
                         else { WindowGlass() }
                     }
@@ -891,8 +891,8 @@ private struct SpaceGroundContent: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    /// Under Reduce Transparency the blur view turns opaque by itself, as it always has.
-    private var glass: Bool { !store.isPrivate && BrowserThemes.shared.glass }
+    private var backgroundGlass = BackgroundGlassPolicy()
+    private var glass: Bool { backgroundGlass.enabled(isPrivate: store.isPrivate) }
 
     var body: some View {
         let here = gesture.outgoing?.space ?? (store.isLittle ? store.chromeSpace : store.swipeSpace)
@@ -955,14 +955,7 @@ struct WebCard: View {
     let gap: CGFloat
     @Environment(\.colorScheme) private var scheme
     @Environment(\.spaceChromeTheme) private var chromeTheme
-    private var borderColor: Color {
-        let colors = BrowserThemes.shared[scheme == .dark]
-        return Color(hex: colors.border) ?? chromeTheme.sidebar?.color ?? .gray
-    }
     @ScreenPref(BrowserPageFrame.opacityKey) private var storedBorderOpacity: Double? = nil
-    private var borderOpacity: Double {
-        BrowserPageFrame.opacity(stored: storedBorderOpacity, border: BrowserThemes.shared[scheme == .dark].border)
-    }
     private var showsBorder: Bool { gap > 0 }
     private var loadingOnPage: Bool { gap < Look.loadingPill.height + 2 * Look.loadingInset }
     private var radius: CGFloat { showsBorder ? Look.pageRadius : 0 }
@@ -1004,7 +997,10 @@ struct WebCard: View {
                                          radius: radius, edgeToEdge: !showsBorder))
         // Paint outwards into the existing inset, never over the document or its controls.
         .background {
+            let colors = BrowserThemes.shared.surface(dark: scheme == .dark)
+            let borderOpacity = BrowserPageFrame.opacity(stored: storedBorderOpacity, border: colors.border)
             if showsBorder, borderOpacity > 0 {
+                let borderColor = Color(hex: colors.border) ?? colors.sidebarColor?.color ?? chromeTheme.sidebar?.color ?? .gray
                 // Docked navigation already supplies the leading gutter. Keep thick
                 // borders out from underneath its controls without moving the page.
                 let docked = store.sidebarShown || store.libraryOpen
@@ -1153,20 +1149,20 @@ struct EmptyPane: View {
     var radius: CGFloat = Look.pageRadius
     var isPrivate = false
     @Environment(\.colorScheme) private var scheme
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    private var backgroundGlass = BackgroundGlassPolicy()
 
     var body: some View {
-        let themes = BrowserThemes.shared
-        let separate = !isPrivate && themes[scheme == .dark].separateEmpty
-        let glass = separate && !reduceTransparency && themes.glass
+        let colors = BrowserThemes.shared.surface(dark: scheme == .dark)
+        let separate = !isPrivate && colors.separateEmpty
+        let glass = separate && backgroundGlass.enabled(isPrivate: isPrivate)
         let shape = RoundedRectangle(cornerRadius: radius)
-        let fill = separate ? Color(hex: themes[scheme == .dark].empty) ?? Color(nsColor: Look.pageGround)
+        let fill = separate ? Color(hex: colors.empty) ?? Color(nsColor: Look.pageGround)
                             : (isPrivate ? Color.black : Look.emptyPaneFill)
         // Linked pages reveal the live Space wash. A separate tint needs its own
         // backdrop, otherwise the two tints stack and halve transparency at 50%.
         shape.fill(fill)
             .animation(Motion.reduced ? nil : Look.quick, value: fill)
-            .opacity(glass ? themes.surface(dark: scheme == .dark).backgroundOpacity(glass: true, dark: scheme == .dark) : 1)
+            .opacity(glass ? colors.backgroundOpacity(glass: true, dark: scheme == .dark) : 1)
             .background {
                 if glass { WindowGlass(material: Look.mac ? .sidebar : .fullScreenUI).clipShape(shape) }
             }
