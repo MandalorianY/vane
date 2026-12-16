@@ -608,7 +608,7 @@ struct NativePillContent: View {
             .buttonStyle(TactileButtonStyle())
             .font(Look.pillGlyph)
             .foregroundStyle(Look.inkSecondary)
-            .padding(.horizontal, Look.pillInset)
+            .padding(.horizontal, inputs.compact && Look.mac ? Look.inset : Look.pillInset)
             .frame(height: Look.pillHeight)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background {
@@ -639,7 +639,7 @@ struct NativePillContent: View {
 
     @ViewBuilder private var content: some View {
         if inputs.compact {
-            HStack(spacing: Look.pillGlyphGap) {
+            HStack(spacing: Look.mac ? Look.pillGlyphGap / 2 : Look.pillGlyphGap) {
                 if inputs.address.isEmpty {
                     Image(systemName: "magnifyingglass").accessibilityHidden(true)
                     Text("Search").font(Look.heading).lineLimit(1).accessibilityHidden(true)

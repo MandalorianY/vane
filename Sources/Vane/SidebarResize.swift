@@ -27,7 +27,13 @@ struct SidebarChromeLayout {
     // The address pill has its own compact presentation, independent of header overflow.
     var compact: Bool { width < Look.sidebarWidth }
     private var fullTargetsWidth: CGFloat { Look.inset * 2 + (fullScreen ? 0 : Look.trafficLights) + Look.headerControl * 4 }
-    var usesOverflow: Bool { width < fullTargetsWidth }
+    var usesOverflow: Bool { width < fullTargetsWidth + (Look.mac ? 2 * Look.macCapsuleInset : 0) }
+
+    /// The overflow capsule still holds Back, Forward and More beside the window buttons.
+    var macNavigationWidth: CGFloat {
+        let room = width - 2 * (Look.inset + Look.macCapsuleInset) - (fullScreen ? 0 : Look.trafficLights)
+        return min(Look.macHeaderControl, max(Look.control, floor(room / 3)))
+    }
     /// Mac style seats Create (+) beside the sidebar toggle when the top row has room for
     /// it, and beside the address pill when it has not. Decided on the windowed width alone,
     /// so the top row and the address row always agree on where it is.

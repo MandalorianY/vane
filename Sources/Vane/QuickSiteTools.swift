@@ -26,6 +26,13 @@ struct QuickSiteTools: View {
         return min(normal, floor((sidebarWidth - 2 * Look.inset - 68) / 3))
     }
 
+    // Distribute spare space across all four gaps, not just around the middle group.
+    static func buttonSpacing(sidebarWidth: CGFloat?, mac: Bool) -> CGFloat {
+        guard let sidebarWidth else { return 0 }
+        let buttons = 3 * buttonWidth(sidebarWidth: sidebarWidth, mac: mac)
+        return max(0, (sidebarWidth - 2 * Look.inset - 68 - buttons) / 4)
+    }
+
     @ObservedObject private var changes = SiteChanges.shared
     @State private var active: SiteTool?
     @State private var hover: SiteTool?
@@ -33,7 +40,7 @@ struct QuickSiteTools: View {
     var body: some View {
         let origin = tab.currentURL.flatMap(SiteBoosts.origin)
         if origin != nil || sidebarWidth != nil {
-            HStack(spacing: 0) {
+            HStack(spacing: Self.buttonSpacing(sidebarWidth: sidebarWidth, mac: Look.mac)) {
                 ForEach(SiteTool.allCases) { tool in
                     Button { active = tool } label: {
                         Image(systemName: tool.symbol)
@@ -59,7 +66,7 @@ struct QuickSiteTools: View {
             }
             .disabled(origin == nil)
             .padding(.horizontal, Look.mac ? 0 : 3)
-            .chromeGlass(.capsule)
+            .chromeGlass(sidebarWidth == nil ? .capsule : .none)
             .animation(Motion.reduced ? nil : Look.quick, value: hover)
             .onChange(of: origin) { active = nil }
             .onChange(of: visible) { if !visible { active = nil } }

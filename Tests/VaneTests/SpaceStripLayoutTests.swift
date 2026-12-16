@@ -4,10 +4,24 @@ import XCTest
 @testable import vane
 
 final class SpaceStripLayoutTests: XCTestCase {
+    @MainActor func testMacNavigationClearsTrafficLightsAtMinimumWidth() {
+        for width in stride(from: SidebarWidth.minimum, through: Look.sidebarWidth, by: 1) {
+            let layout = SidebarChromeLayout(width: width)
+            XCTAssertGreaterThanOrEqual(layout.macNavigationWidth, Look.control)
+            XCTAssertLessThanOrEqual(layout.macNavigationWidth * 3 + Look.trafficLights
+                + 2 * (Look.inset + Look.macCapsuleInset), width)
+        }
+        XCTAssertEqual(SidebarChromeLayout(width: SidebarWidth.minimum, fullScreen: true).macNavigationWidth,
+                       Look.macHeaderControl)
+    }
+
     @MainActor func testSidebarPageToolsFitWithoutShrinkingToolbarButtons() {
         for mac in [true, false] {
             let normal = QuickSiteTools.buttonWidth(sidebarWidth: nil, mac: mac)
             XCTAssertEqual(normal, mac ? 32 : 30)
+            XCTAssertEqual(QuickSiteTools.buttonSpacing(sidebarWidth: nil, mac: mac), 0)
+            let gap = QuickSiteTools.buttonSpacing(sidebarWidth: Look.sidebarWidth, mac: mac)
+            XCTAssertEqual(4 * gap + 3 * normal + 68 + 2 * Look.inset, Look.sidebarWidth)
             XCTAssertEqual(QuickSiteTools.buttonWidth(sidebarWidth: Look.sidebarWidth, mac: mac), normal)
             let compact = QuickSiteTools.buttonWidth(sidebarWidth: SidebarWidth.minimum, mac: mac)
             XCTAssertGreaterThanOrEqual(compact, 24)

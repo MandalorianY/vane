@@ -1428,6 +1428,7 @@ private struct SidebarPageTools: View {
         HStack(spacing: 0) {
             if let url = tab.currentURL, SiteBoosts.origin(url) != nil {
                 ToolbarPageMenu(store: store, tab: tab, url: url)
+                    .tint(MacSurface.controlInk)
             } else {
                 Image(systemName: "rectangle.bottomthird.inset.filled")
                     .frame(width: 28, height: 28).opacity(0.35).accessibilityHidden(true)
@@ -1442,6 +1443,8 @@ private struct SidebarPageTools: View {
         .foregroundStyle(MacSurface.controlInk)
         .buttonStyle(.plain)
         .frame(height: MainToolbar.groupHeight)
+        .padding(.horizontal, Look.mac ? 4 : 0)
+        .chromeGlass(.capsule)
     }
 }
 
@@ -1740,7 +1743,7 @@ private struct TopRowContent: View {
     @State private var fullScreen = false
 
     var body: some View {
-        HStack(spacing: layout.headerSpacing) {
+        HStack(spacing: Look.mac && showsNavigation && !layout.plusInHeader ? 0 : layout.headerSpacing) {
             if !fullScreen { Spacer().frame(width: Look.trafficLights) }
             if Look.mac, showsNavigation, layout.plusInHeader, !store.isPrivate {
                 // Room for Create: the window's own controls (toggle, +) in one capsule by
@@ -1765,6 +1768,7 @@ private struct TopRowContent: View {
                 HStack(spacing: 0) {
                     if !layout.usesOverflow { toggle }
                     ActiveNavButtons(spacing: 0, showsSidebarToggle: layout.usesOverflow)
+                        .environment(\.navigationButtonWidth, layout.macNavigationWidth)
                 }
                 .padding(.horizontal, Look.macCapsuleInset)
                 .chromeGlass(.capsule)
@@ -1938,9 +1942,14 @@ private struct NavGlyphs: View {
     }
 }
 
+private extension EnvironmentValues {
+    @Entry var navigationButtonWidth: CGFloat? = nil
+}
+
 /// The target participates in layout, so Reload's hover edge ends on the address
 /// pill's trailing edge. Equal slots also keep Stop from moving its neighbours.
 private struct NavigationTarget: ViewModifier {
+    @Environment(\.navigationButtonWidth) private var buttonWidth
     @Environment(\.spaceChromeTheme) private var chromeTheme
     @Environment(\.isEnabled) private var enabled
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -1949,7 +1958,7 @@ private struct NavigationTarget: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .frame(width: Look.headerControl, height: Look.headerControl)
+            .frame(width: buttonWidth ?? Look.headerControl, height: Look.headerControl)
             .background(enabled && hovering ? chromeTheme.hovered : .clear,
                         in: ChromeGlassHoverShape(round: Look.mac))
             .contentShape(.rect)
