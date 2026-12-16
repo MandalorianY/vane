@@ -50,9 +50,9 @@ import XCTest
         XCTAssertEqual(PaletteSizing.sidebarEditorWidth(500), 500 - 2 * Look.inset)
     }
 
-    private func fixture() -> TabStore {
+    private func fixture(isPrivate: Bool = false) -> TabStore {
         TestEnvironment.prepare()
-        let store = TabStore(profileID: UUID(), session: [])
+        let store = TabStore(isPrivate: isPrivate, profileID: UUID(), session: [])
         store.sharingReady = false
         addTeardownBlock { @MainActor in
             store.dropStashes()
@@ -61,7 +61,7 @@ import XCTest
             Store.forget(store.profileID)
         }
         store.tabs = (0..<2).map { i in
-            let tab = Tab(profileID: store.profileID)
+            let tab = Tab(isPrivate: isPrivate, profileID: store.profileID)
             tab.park(url: URL(string: "https://www.example\(i).com/page")!, Parked(title: "Page \(i)"))
             return tab
         }
@@ -175,6 +175,24 @@ import XCTest
         store.palette = nil
         XCTAssertFalse(store.toolbarAddress.fromPane)
         XCTAssertEqual(PaletteMode.address.usesSidebarAddress(in: store), !MainToolbar.shown)
+    }
+
+    func testToolbarLinkPillReservesTwoTargetsButOnlyCopyInPrivateWindows() throws {
+        for isPrivate in [false, true] {
+            let store = fixture(isPrivate: isPrivate)
+            let tab = try XCTUnwrap(store.tabs.first)
+            let host = NSHostingView(rootView: ToolbarLinkPill(store: store, tab: tab,
+                copied: false, copyLink: {}).buttonStyle(TactileButtonStyle()))
+            let size = MainToolbar.groupHeight
+            XCTAssertEqual(host.fittingSize, CGSize(width: isPrivate ? size : 2 * size, height: size))
+            if !isPrivate {
+                store.toggleFavourite(tab.id)
+                XCTAssertEqual(tab.kind, .favourite)
+                XCTAssertEqual(host.fittingSize.width, 2 * size)
+                store.toggleFavourite(tab.id)
+                XCTAssertEqual(tab.kind, .today)
+            }
+        }
     }
 
     func testToolbarReportsFullAddressSlotInWindowCoordinates() {

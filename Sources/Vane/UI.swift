@@ -2116,7 +2116,7 @@ struct MainToolbarBar: View {
         .environment(\.toolbarPinsFit, toolsFit)
         .environment(\.toolbarDensity, density)
         .onGeometryChange(for: ToolbarDensity.self) { [lights] proxy in
-            Look.mac ? ToolbarDensity(width: proxy.size.width, lights: lights) : .full
+            ToolbarDensity(width: proxy.size.width, lights: lights)
         } action: { density = $0 }
         .animation(reduceMotion || Motion.reduced ? nil : Look.quick, value: density)
         .environment(\.popoverScheme, colorScheme)
@@ -2500,45 +2500,40 @@ private struct PillBody: View {
     private var plainActions: some View {
         // Always present, even empty: the toolbar's row places three parts.
         HStack(spacing: Look.pillGlyphGap) {
-            if density == .compact && actions {
-                HStack(spacing: 0) {
-                    ToolbarExtensions(store: store, tab: tab)
-                    overflowMenu
+            if actions && density == .full {
+                if let zoom, let tab { ZoomChip(label: zoom, tab: tab) }
+                if !address.isEmpty, let tab, tab.easelID == nil {
+                    ToolbarLinkPill(store: store, tab: tab, copied: store.feedback.copiedURL == address,
+                                    copyLink: copyLink)
+                        .transition(.opacity)
                 }
-            } else if actions {
-                HStack(spacing: Look.mac ? 0 : Look.pillGlyphGap) { pageActions }.transition(.opacity)
             }
-            // A split pane's own menu, as Arc's ⊟ — on the pane you are in.
-            if close != nil, actions, let tab, let split = store.split(containing: tab.id) {
-                PaneSplitMenu(store: store, tab: tab, split: split).transition(.opacity)
-            }
-            if let close {
-                Button(action: close) {
-                    Image(systemName: "xmark").frame(width: Look.control, height: Look.control).contentShape(.rect)
+            HStack(spacing: Look.pillGlyphGap) {
+                if actions {
+                    HStack(spacing: Look.mac ? 0 : Look.pillGlyphGap) {
+                        ToolbarExtensions(store: store, tab: tab)
+                        overflowMenu.frame(width: Look.headerControl, height: Look.headerControl)
+                    }
+                    .transition(.opacity)
                 }
-                .vaneTooltip("Close Tab", shortcut: "⌘W")
-                .accessibilityLabel("Close Tab")
+                // A split pane's own menu, as Arc's ⊟ — on the pane you are in.
+                if close != nil, actions, let tab, let split = store.split(containing: tab.id) {
+                    PaneSplitMenu(store: store, tab: tab, split: split).transition(.opacity)
+                }
+                if let close {
+                    Button(action: close) {
+                        Image(systemName: "xmark").frame(width: Look.control, height: Look.control).contentShape(.rect)
+                    }
+                    .vaneTooltip("Close Tab", shortcut: "⌘W")
+                    .accessibilityLabel("Close Tab")
+                }
             }
+            .chromeGlass(.capsule)
         }
         .buttonStyle(TactileButtonStyle())
         .font(Look.mac ? Look.headerIcon : Look.pillGlyph)
         .foregroundStyle(MacSurface.controlInk)
         .frame(height: Look.mac ? MainToolbar.groupHeight : nil)
-        .chromeGlass(.capsule)
-    }
-
-    @ViewBuilder private var pageActions: some View {
-            if let zoom, let tab { ZoomChip(label: zoom, tab: tab) }
-            if !address.isEmpty, let tab, tab.easelID == nil {
-                Button(action: copyLink) {
-                    CopyLinkGlyph(copied: store.feedback.copiedURL == address)
-                        .frame(width: Look.headerControl, height: Look.headerControl).contentShape(.rect)
-                }
-                .vaneTooltip("Copy Link", shortcut: Keybindings.binding(for: .copyPageURL).display)
-                .accessibilityLabel("Copy Link")
-            }
-            ToolbarExtensions(store: store, tab: tab)
-            overflowMenu.frame(width: Look.headerControl, height: Look.headerControl)
     }
 
     @ViewBuilder private var content: some View {
@@ -2681,6 +2676,42 @@ private struct PillBody: View {
         store.feedback.copied(u)
         axAnnounce("Link copied.")
         Toasts.show("Copied URL", in: store)
+    }
+}
+
+/// Keep page actions separate from extension pins, even when the pins change.
+struct ToolbarLinkPill: View {
+    let store: TabStore
+    @ObservedObject var tab: Tab
+    let copied: Bool
+    let copyLink: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduced
+
+    var body: some View {
+        let size = MainToolbar.groupHeight
+        HStack(spacing: 0) {
+            Button(action: copyLink) {
+                CopyLinkGlyph(copied: copied)
+                    .frame(width: size, height: size).contentShape(.rect)
+            }
+            .vaneTooltip(copied ? "Link Copied" : "Copy Link", shortcut: Keybindings.binding(for: .copyPageURL).display)
+            .accessibilityLabel("Copy Link")
+            if !store.isPrivate {
+                let saved = tab.kind == .favourite
+                let title = saved ? "Unfavourite Tab" : "Favourite Tab"
+                Button { store.toggleFavourite(tab.id) } label: {
+                    Image(systemName: saved ? "star.fill" : "star")
+                        .contentTransition(.symbolEffect(.replace))
+                        .animation(reduced || Motion.reduced ? nil : Look.quick, value: saved)
+                        .frame(width: size, height: size).contentShape(.rect)
+                }
+                .disabled(store.isTabLocked(tab.id))
+                .vaneTooltip(title, shortcut: Keybindings.binding(for: .favouriteTab).display)
+                .accessibilityLabel(title)
+            }
+        }
+        .background(Look.mac ? Color.clear : Look.controlFill, in: .capsule)
+        .chromeGlass(.capsule)
     }
 }
 
@@ -2955,6 +2986,12 @@ struct PillOverflowMenu: View {
                 Divider()
             }
             Button("Copy Link", action: copyLink).disabled(tab == nil)
+            if toolbar, density != .full, !store.isPrivate, let tab, tab.easelID == nil, !address.isEmpty {
+                Button(tab.kind == .favourite ? "Unfavourite Tab" : "Favourite Tab") {
+                    store.toggleFavourite(tab.id)
+                }
+                .disabled(store.isTabLocked(tab.id))
+            }
             Button("Browser Settings") { SettingsWindow.show() }
             if let tab, tab.easelID == nil, !address.isEmpty {
                 Button("Site Controls") { showingSiteControls = true }
