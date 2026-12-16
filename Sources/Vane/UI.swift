@@ -4746,6 +4746,17 @@ private struct ShapeRow: View {
             if let folder = row.entry.folder {
                 FolderRow(store: store, folder: folder, shape: shape)
             } else if let tab {
+                if let folded = row.entry.folded, shape == \TabStore.todayShape {
+                    BranchDisclosure(store: store, root: tab.id, folded: folded)
+                } else if row.entry.openedFrom != nil, shape == \TabStore.todayShape {
+                    // Align child titles past the parent's disclosure, not left of its favicon.
+                    Image(systemName: "arrow.turn.down.right")
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(Look.ink(0.52))
+                        .frame(width: BranchDisclosure.gutter)
+                        .accessibilityHidden(true)
+                        .allowsHitTesting(false)
+                }
                 // StripRow, not TabRow: a tab that is a pane of a split is drawn as the
                 // split's one row, at its lead pane's place. Which split, if any, is worked
                 // out here: this view hears every outline publication, and the row's drop
@@ -6425,6 +6436,8 @@ package struct TabMenu: View {
             .disabled(tab.currentURL == nil)
         // Arc's own two, in Arc's order. Rename is also a double-click on the row; Duplicate
         // has no gesture at all, which is exactly why it has to be here.
+        ReopenMenu(store: store, tab: tab)
+        if tab.kind == .today { BranchMenu(store: store, tab: tab) }
         Button("Rename…") { store.renamingTab = tab.id }
         if TabActions.rename(tab) != nil {
             Button("Use the Page’s Own Title") { TidyTitles.rename(tab, to: nil) }

@@ -3706,6 +3706,9 @@ package struct Stash {
             if let id = current, isTabLocked(id) {
                 return
             }
+            if let current, current != oldValue, todayShape.entries.contains(where: { $0.folded == true }) {
+                revealBranch(current)
+            }
             if lockedFolderBackdrop != nil, lockedPageFolder == nil { lockedFolderBackdrop = nil }
             let selectedTab = tabs.first { $0.id == current }
             let previousTab = tabs.first { $0.id == oldValue }

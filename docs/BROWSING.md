@@ -89,6 +89,24 @@ fragments stay.
 
 ## Organise tabs
 
+**Tab trees.** Turn on **Settings → Links → Group linked tabs in trees**. Open a
+link with ⌘-click in Today to nest it under its source. Use the chevron to fold or
+unfold the tree. Selecting a hidden tab reveals it. Drag a child out to detach it.
+Closing the parent keeps its children. Turning the setting off stops new grouping
+without dismantling the trees you already have.
+
+Right-click the parent and choose **Tree** to select the tabs, copy clean links
+or a Markdown list, save them as a folder, move the tabs to another Space, or
+archive them together. A move sends individual tabs, not a saved tree. Up to four
+tabs can open in Split View. **Suspend Idle Tabs** uses Vane's normal playback
+and draft checks when tab suspension is enabled. Trees stay within a single
+Today folder and do not group split panes.
+
+**Reopen in…** Right-click a web tab in a regular window to open its address
+in another profile or a private window. The original stays open. Only the URL
+is passed, including its query and fragment, not form state or session cookies.
+This option isn't offered for private tabs, local files or URLs with embedded credentials.
+
 **Reorder.** Drag a tab; a white line shows where it will land. Hold <kbd>⌥</kbd> while
 dropping onto another tab to make a Split View. Drop onto a closed folder to put it
 inside.
