@@ -712,19 +712,18 @@ import VaneCore
         }
         let key = ActionKey(context, tab)
         if let existing = actionWindows[key], !existing.isClosed {
+            if let view, let anchor = PopupAnchor(view, owner: tab.flatMap { store(holding: $0) }?.window),
+               let parent = anchor.owner { existing.position(below: anchor, parent: parent) }
             context.performAction(for: shim(tab))
             existing.show()
             return
         }
         for presentation in Array(actionWindows.values) { presentation.close() }
-        let shim = shim(tab)
-        // Only an action that *has* a popup will ever ask for its anchor. Recording one for
-        // an onClicked-only extension would leave it in the table with nothing to consume
-        // it, and the next popup would come up on a button nobody pressed.
-        if let view, context.action(for: shim)?.presentsPopup == true {
-            anchors[ActionKey(context, tab)] = WeakView(view: view)
-        }
-        if let action = context.action(for: shim), action.isEnabled { _ = popupWebView(for: action) }
+        let parent = tab.flatMap { store(holding: $0) }
+        let shim = tab.flatMap { tab in parent.map { adapter(for: tab, in: $0) } }
+        let action = context.action(for: shim)
+        let web = action.flatMap { $0.isEnabled ? popupWebView(for: $0) : nil }
+        anchors[key] = web == nil ? nil : view.flatMap { PopupAnchor($0, owner: parent?.window) }
         context.performAction(for: shim)
     }
 
@@ -750,9 +749,8 @@ import VaneCore
     /// WebKit calls `presentActionPopup` once the popup has finished loading, not on the
     /// next turn of the loop, so two clicks can be in flight at once — and one shared slot
     /// would open a slow popup on whichever button was pressed last, in whichever window.
-    /// Weak, because the row that was clicked can be gone by then, and the fallback below
-    /// is what that falls back to.
-    package var anchors: [ActionKey: WeakView] = [:]
+    /// Keep a weak owner and the screen rectangle, not the transient row itself.
+    package var anchors: [ActionKey: PopupAnchor] = [:]
 
     /// One extension's action on one tab: what an anchor and a cached icon are both about.
     /// A `nil` tab is the default action, which is what an empty pill draws.
@@ -769,7 +767,18 @@ import VaneCore
         }
     }
 
-    package struct WeakView { package weak var view: NSView? }
+    /// Capture before the launching menu or Site Controls popover disappears.
+    @MainActor package struct PopupAnchor {
+        package weak var owner: NSWindow?
+        package weak var button: NSView?
+        package let rect: CGRect
+        init?(_ view: NSView, owner: NSWindow?) {
+            guard let source = view.window, !view.bounds.isEmpty else { return nil }
+            self.owner = owner ?? source
+            self.button = view
+            rect = source.convertToScreen(view.convert(view.bounds, to: nil))
+        }
+    }
 
     private var icons: [ActionKey: NSImage] = [:]
 
@@ -787,9 +796,8 @@ import VaneCore
         anchors = anchors.filter { $0.key.tab != id }
     }
 
-    /// Everything remembered about one extension's buttons. `tab` of `.some(id)` forgets one
-    /// tab's, `.some(nil)` the default action's, and `nil` the lot — which is what unloading
-    /// an extension does.
+    /// A badge refresh invalidates the icon, not an in-flight popup's launch point.
+    /// Unloading (nil) forgets everything, including pending anchors.
     package func forget(_ context: WKWebExtensionContext, tab: Tab.ID??) {
         let id = ObjectIdentifier(context)
         guard case .some(let one) = tab else {
@@ -798,7 +806,6 @@ import VaneCore
             return
         }
         icons[ActionKey(id, one)] = nil
-        anchors[ActionKey(id, one)] = nil
     }
 
     // MARK: Pinned to the pill
@@ -963,7 +970,7 @@ import VaneCore
     /// URL and title changes arrive many times a navigation. Coalesce them into one `sync`
     /// on the next main-queue turn; structural changes still call `sync()` directly, which
     /// also takes over any scheduled one.
-    func setNeedsSync() {
+    package func setNeedsSync() {
         guard !syncScheduled else { return }
         syncScheduled = true
         DispatchQueue.main.async { [weak self] in
