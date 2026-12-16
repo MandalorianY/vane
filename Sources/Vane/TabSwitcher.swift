@@ -188,13 +188,12 @@ struct TabSwitcherOverlay: View {
                 if Look.mac {
                     BrowserGlass(role: .panel)
                 } else {
-                    RoundedRectangle(cornerRadius: Look.barRadius)
-                        .fill(chromeTheme.barFill)
-                        .background(Look.barMaterial, in: .rect(cornerRadius: Look.barRadius))
+                    MenuBackdrop(shape: RoundedRectangle(cornerRadius: Look.barRadius), fill: chromeTheme.barFill)
                         .hairline(radius: Look.barRadius, Look.barStroke)
                         .shadow(color: Look.barShadow, radius: Look.barShadowRadius, y: Look.barShadowY)
                 }
             }
+            .barColorScheme()
             .transition(.opacity.combined(with: .scale(scale: Look.appearScale)))
             .vaneMotionPolicy()
             .accessibilityElement(children: .contain)

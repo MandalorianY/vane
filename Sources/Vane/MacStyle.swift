@@ -98,8 +98,7 @@ enum MacSurface {
         return dark ? 0.08 : 0.36
     }
 
-    /// Thin enough over `Look.barMaterial` that the blur, not a flat ground, is the surface.
-    static let fill = Color(nsColor: .windowBackgroundColor).opacity(0.72)
+    static let fill = Color(nsColor: .windowBackgroundColor)
     static let hovered = Color(nsColor: .labelColor).opacity(0.06)
 }
 
@@ -122,12 +121,31 @@ enum BrowserGlassRole: Equatable {
         if reduceTransparency || increasedContrast { return 1 }
         switch self {
         case .editor: return 1 // Cover the resting URL underneath the editor.
-        case .panel: return 0.72
-        case .utility: return 0.92
+        case .panel: return 0.12
+        case .utility: return 0.18
         case .address: return 0.30
         case .action: return 0.14
         case .sidebar: return 0 // The sidebar already has a Space-specific wash.
         }
+    }
+}
+
+/// One backdrop per menu. A thin material samples the page; the small wash
+/// controls contrast without obscuring it. Never reduce the opacity of text.
+struct MenuBackdrop<S: Shape>: View {
+    let shape: S
+    let fill: Color
+    var role: BrowserGlassRole = .panel
+    private var policy = BackgroundGlassPolicy()
+
+    var body: some View {
+        let glass = policy.menuGlass
+        ZStack {
+            if glass { shape.fill(.thinMaterial) }
+            shape.fill(fill.opacity(glass ? role.opacity(reduceTransparency: false, increasedContrast: false) : 1))
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 
@@ -147,8 +165,12 @@ struct BrowserGlass: View {
             // The focused editor sits over text, not an empty backdrop. Put its
             // opaque ground under the glass; other roles let the page show through.
             if role == .editor { shape.fill(Color(nsColor: Look.pageGround)) }
-            if !solid { Color.clear.glassEffect(.regular, in: shape) }
-            if role != .editor { shape.fill(Color(nsColor: Look.pageGround).opacity(opacity)) }
+            if role == .panel || role == .utility {
+                MenuBackdrop(shape: shape, fill: Color(nsColor: Look.pageGround), role: role)
+            } else {
+                if !solid { Color.clear.glassEffect(.regular, in: shape) }
+                if role != .editor { shape.fill(Color(nsColor: Look.pageGround).opacity(opacity)) }
+            }
             if let tint, !solid { shape.fill(tint.opacity(0.13)) }
             if role == .editor {
                 shape.strokeBorder(Color.accentColor.opacity(solid ? 1 : 0.78), lineWidth: solid ? 3 : 2)
@@ -174,9 +196,8 @@ extension View {
                 if Look.mac {
                     BrowserGlass(role: .utility)
                 } else {
-                    RoundedRectangle(cornerRadius: Look.cardRadius)
-                        .fill(legacyFill)
-                        .background(Look.barMaterial, in: .rect(cornerRadius: Look.cardRadius))
+                    MenuBackdrop(shape: RoundedRectangle(cornerRadius: Look.cardRadius),
+                                 fill: legacyFill, role: .utility)
                         .hairline(radius: Look.cardRadius)
                 }
             }

@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// In-window chrome menus share a solid surface, independent of the macOS menu theme.
+/// In-window chrome menus share a material, independent of the macOS menu theme.
 /// The menu bar and WebKit's page menus still belong to their respective responders.
 @MainActor package struct ChromeMenuItem {
     let title: String
@@ -281,9 +281,8 @@ private struct ChromeMenuSurface: View {
     }
 
     private var pointer: some View {
-        ChromeMenuPointer(x: pointerX ?? 0, below: pointerBelow)
-            .fill(surfaceTheme.bubble)
-            .background { if Look.mac { ChromeMenuPointer(x: pointerX ?? 0, below: pointerBelow).fill(Look.barMaterial) } }
+        MenuBackdrop(shape: ChromeMenuPointer(x: pointerX ?? 0, below: pointerBelow),
+                     fill: surfaceTheme.bubble)
             .frame(height: ChromeMenuLayout.pointerHeight)
             .accessibilityHidden(true)
     }
@@ -322,8 +321,7 @@ private struct ChromeMenuSurface: View {
             }
         }
         .padding(ChromeMenuLayout.inset)
-        .background(surfaceTheme.bubble, in: .rect(cornerRadius: 10))
-        .background { if Look.mac { Rectangle().fill(Look.barMaterial) } }
+        .background { MenuBackdrop(shape: Rectangle(), fill: surfaceTheme.bubble) }
         .clipShape(.rect(cornerRadius: 10))
     }
 

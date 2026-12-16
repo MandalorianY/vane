@@ -21,6 +21,10 @@ package struct BackgroundGlassPolicy: DynamicProperty {
         requested && !isPrivate && pause == nil
     }
 
+    // Menus sample only the current page. Private windows keep an opaque
+    // desktop background, independently of the material above the page.
+    @MainActor var menuGlass: Bool { BrowserThemes.shared.glass && pause == nil }
+
     @MainActor func enabled(isPrivate: Bool) -> Bool {
         Self.resolve(requested: BrowserThemes.shared.glass, isPrivate: isPrivate, pause: pause)
     }

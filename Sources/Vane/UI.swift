@@ -2098,7 +2098,7 @@ struct MainToolbarBar: View {
                         .chromeGlass(.capsule)
                 }
                 if toolsFit, !trimmed, let tab {
-                    QuickSiteTools(tab: tab, visible: store.profileVisible).id(tab.id)
+                    QuickSiteTools(tab: tab, visible: store.profileVisible && store.palette == nil).id(tab.id)
                 }
             }
             // The host, then its page actions: two of the row's three parts.
@@ -2481,6 +2481,7 @@ private struct PillBody: View {
         .accessibilityElement(children: .contain)
         .onChange(of: tab?.id) { showingSiteControls = false }
         .onChange(of: address) { showingSiteControls = false }
+        .onChange(of: store.palette != nil) { if store.palette != nil { showingSiteControls = false } }
         // A peeking sidebar stays out while its Site Controls popover is open.
         .onChange(of: showingSiteControls) { _, on in holdBar(on) }
         .onDisappear { holdBar(false) }
@@ -2882,6 +2883,7 @@ struct ToolbarPageMenu: View {
         }
         .onChange(of: tab.id) { settings = false }
         .onChange(of: url) { settings = false }
+        .onChange(of: store.palette != nil) { if store.palette != nil { settings = false } }
     }
 
     private var audio: some View {
@@ -3151,19 +3153,18 @@ extension EnvironmentValues {
 private struct ToolbarPopoverSurface: ViewModifier {
     @Environment(\.popoverScheme) private var browser
     @Environment(\.colorScheme) private var inherited
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @Environment(\.colorSchemeContrast) private var contrast
+    private var policy = BackgroundGlassPolicy()
 
     func body(content: Content) -> some View {
         let scheme = browser ?? inherited
         content
             .foregroundStyle(Color.primary)
             .background {
-                // AppKit already supplies popover glass. Reuse the utility wash
-                // without layering a second refractive surface over its arrow.
-                (scheme == .dark ? Color(white: 0.14) : Color(white: 0.98))
-                    .opacity(BrowserGlassRole.utility.opacity(
-                        reduceTransparency: reduceTransparency, increasedContrast: contrast == .increased))
+                // AppKit already blurs the page behind the popover and its arrow.
+                // A toolbar tinted for the opposite scheme needs a stronger contrast guard.
+                let wash = scheme == inherited ? 0.30 : 0.92
+                Color(white: scheme == .dark ? 0.14 : 0.98)
+                    .opacity(policy.menuGlass ? wash : 1)
             }
             .environment(\.colorScheme, scheme)
     }
@@ -3235,6 +3236,7 @@ private struct ToolbarExtensions: View {
         .animation(reduced || Motion.reduced ? nil : Look.quick, value: pins.map(\.uniqueIdentifier))
         .onChange(of: tab?.id) { showing = false }
         .onChange(of: store.profileVisible) { showing = false }
+        .onChange(of: store.palette != nil) { if store.palette != nil { showing = false } }
     }
 
     private func row(_ host: ExtensionHost, _ context: WKWebExtensionContext) -> some View {

@@ -10,15 +10,12 @@ struct BackgroundSettings: View {
     var body: some View {
         VStack(spacing: 0) {
             SettingsRow("Background", icon: "square.on.square", tint: .cyan) {
-                Text("Sidebar and empty page").font(Look.footnote).foregroundStyle(.secondary)
+                Text("Sidebar, empty page and menus").font(Look.footnote).foregroundStyle(.secondary)
                 Picker("Background", selection: $themes.glass) {
                     Text("Solid").tag(false)
                     Text("Glass").tag(true)
                 }
                 .labelsHidden().pickerStyle(.segmented).fixedSize()
-            }
-            if Look.mac {
-                Footnote("Background controls the sidebar and empty page. Mac controls and floating panels use their own glass.")
             }
             if themes.glass {
                 switch backgroundGlass.pause {
@@ -33,11 +30,12 @@ struct BackgroundSettings: View {
                     } set: { live.wrappedValue.transparency = $0 }
                     SettingsRow(themes.separate ? (scheme == .dark ? "Dark transparency" : "Light transparency") : "Transparency") {
                         Slider(value: transparency, in: 0...1) {
-                            Text("Background transparency")
+                            Text("Sidebar and empty page transparency")
                         } onEditingChanged: { editing in
                             if !editing { themes.finishPreview() }
                         }
                         .labelsHidden().frame(width: 232)
+                        .help("Adjust the sidebar and empty page. Menus use a fixed blur for readability.")
                         Text(transparency.wrappedValue, format: .percent.precision(.fractionLength(0)))
                             .monospacedDigit().frame(width: 42, alignment: .trailing)
                     }

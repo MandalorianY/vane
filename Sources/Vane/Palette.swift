@@ -957,6 +957,10 @@ struct PaletteSizing {
         let requested = toolbar.map { max(320, $0.width) } ?? preferredWidth
         return min(requested, max(0, window.width - 2 * Look.inset))
     }
+    // Six 72 pt cells, five 8 pt gaps, and 28 pt margins. Only the results
+    // are capped: the live editor must cover the entire resting address.
+    static let sitePanelWidth: CGFloat = 6 * 72 + 5 * 8 + 2 * 28
+
     static func sidebarEditorWidth(_ width: CGFloat) -> CGFloat {
         max(Look.sidebarSearchWidth, width - Look.inset * 2)
     }
@@ -1541,20 +1545,20 @@ private struct PaletteSuggestionWatch: View, Equatable {
                         list(height: listHeight)
                     }
                 }
+                .frame(maxWidth: glassAddress && showingSites ? PaletteSizing.sitePanelWidth : .infinity)
                 .background { if glassAddress { BrowserGlass(role: .panel, tint: commandTint) } }
+                .frame(maxWidth: .infinity)
             }
         }
         .background {
             if Look.mac {
                 if !glassAddress { BrowserGlass(role: .panel, tint: commandTint) }
             } else {
-                RoundedRectangle(cornerRadius: Look.barRadius)
-                    .fill(commandFill)
+                MenuBackdrop(shape: RoundedRectangle(cornerRadius: Look.barRadius), fill: commandFill)
                     .transaction(value: commandFill) {
                         $0.disablesAnimations = motionDisabled
                         $0.animation = motion(Look.spaceSlide)
                     }
-                    .background(Look.barMaterial, in: .rect(cornerRadius: Look.barRadius))
                     .hairline(radius: Look.barRadius, Color.primary.opacity(0.18))
                     .shadow(color: BarInk.shadow, radius: Look.barShadowRadius, y: Look.barShadowY)
             }
@@ -1574,8 +1578,8 @@ private struct PaletteSuggestionWatch: View, Equatable {
                     siteSection("Favorites", indices: favorites)
                     siteSection("Frequently Visited", indices: frequent)
                 }
-                .frame(maxWidth: Look.mac ? 600 : .infinity)
-                .padding(Look.mac ? 20 : 16)
+                .padding(.horizontal, Look.mac ? 28 : 16)
+                .padding(.vertical, Look.mac ? 20 : 16)
                 .frame(maxWidth: .infinity)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { gridHeight = $0 }
             }
@@ -1586,9 +1590,9 @@ private struct PaletteSuggestionWatch: View, Equatable {
 
     @ViewBuilder private func siteSection(_ title: String, indices: [Int]) -> some View {
         if !indices.isEmpty {
-            Text(title).font(Look.mac ? .title3.weight(.semibold) : .headline)
+            Text(title).font(Look.mac ? .system(size: 16, weight: .bold) : .headline)
                 .padding(.leading, Look.mac ? 4 : 0)
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 84))], spacing: Look.mac ? 12 : 8) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: Look.mac ? 72 : 84), spacing: 8)], spacing: Look.mac ? 12 : 8) {
                 ForEach(indices, id: \.self) { i in
                     let row = rows[i]
                     Button { index = i; activate() } label: {
@@ -1600,11 +1604,16 @@ private struct PaletteSuggestionWatch: View, Equatable {
                                     Image(systemName: row.icon).font(.title)
                                 }
                             }
-                            .frame(width: 32, height: 32)
+                            .frame(width: Look.mac ? 40 : 32, height: Look.mac ? 40 : 32)
                             .padding(Look.mac ? 12 : 8)
                             .background {
                                 if Look.mac {
-                                    MacFavoriteTile(selected: index == i, hovering: false)
+                                    RoundedRectangle(cornerRadius: Look.pillRadius, style: .continuous)
+                                        .fill(Color.primary.opacity(scheme == .dark ? 0.30 : 0.09))
+                                        .overlay {
+                                            RoundedRectangle(cornerRadius: Look.pillRadius, style: .continuous)
+                                                .strokeBorder(Color.white.opacity(0.16), lineWidth: 0.5)
+                                        }
                                 } else {
                                     RoundedRectangle(cornerRadius: 12).fill(.primary.opacity(0.08))
                                 }

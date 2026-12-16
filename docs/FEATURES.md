@@ -146,7 +146,10 @@ Space's theme) or **Global** (one colour for every Space), plus accent, command 
 empty page colours. **Separate colors for Light and Dark** keeps a palette for each.
 
 **Background.** **Solid** or **Glass** sets whether the desktop shows through the sidebar
-and empty page; Glass has a **Transparency** slider. Glass is the default.
+and empty page. Glass also blurs the page behind Vane’s menus, command bar and address
+suggestions. The **Transparency** slider adjusts the sidebar and empty page; menus keep a
+fixed blur for readability. Reduce Transparency or Increase Contrast pauses the effect
+without changing the saved preference. Glass is the default.
 
 **Window border.** **Settings → Appearance → Window Border** shows or removes the margin
 around pages in the main window, and sets its colour, opacity, and thickness. With **No

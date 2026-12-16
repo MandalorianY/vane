@@ -22,6 +22,29 @@ import XCTest
         }
     }
 
+    func testToolbarPopoverPreservesNativeBackdropOnlyInGlassMode() throws {
+        TestEnvironment.prepare()
+        let themes = BrowserThemes.shared
+        let previous = themes.glass
+        defer { themes.glass = previous }
+        for glass in [true, false] {
+            themes.glass = glass
+            // AppKit supplies the actual blur. Sample how much of that layer
+            // survives the SwiftUI wash without relying on a live web view.
+            let sample = Color.clear.frame(width: 20, height: 10)
+                .toolbarPopoverSurface()
+                .environment(\.popoverScheme, .light)
+                .environment(\.colorScheme, .light)
+                .background { HStack(spacing: 0) { Color.black; Color.white } }
+            let pixels = NSBitmapImageRep(cgImage: try XCTUnwrap(ImageRenderer(content: sample).cgImage))
+            let left = try XCTUnwrap(pixels.colorAt(x: 5, y: 5)?.usingColorSpace(.sRGB)).redComponent
+            let right = try XCTUnwrap(pixels.colorAt(x: 15, y: 5)?.usingColorSpace(.sRGB)).redComponent
+            if glass && !NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
+                && !NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast { XCTAssertGreaterThan(right - left, 0.6) }
+            else { XCTAssertEqual(left, right, accuracy: 0.01) }
+        }
+    }
+
     func testMacSurfaceSelectionStaysDistinctFromHover() {
         for dark in [false, true] {
             let resting = MacSurface.wash(dark: dark, selected: false, hovering: false)
@@ -40,7 +63,10 @@ import XCTest
         }
         // Never allow the already rendered URL underneath to show through the editor.
         XCTAssertEqual(BrowserGlassRole.editor.opacity(reduceTransparency: false, increasedContrast: false), 1)
-        XCTAssertLessThan(BrowserGlassRole.panel.opacity(reduceTransparency: false, increasedContrast: false), 1)
+        // The tint sits above the blur. Heavy washes made the page disappear.
+        for role in [BrowserGlassRole.panel, .utility] {
+            XCTAssertLessThanOrEqual(role.opacity(reduceTransparency: false, increasedContrast: false), 0.20)
+        }
     }
 
     func testGlassSelectionContrastAndWideEditor() {
