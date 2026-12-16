@@ -22,6 +22,57 @@ import XCTest
         }
     }
 
+    func testToolbarMenuDetailContrastAcrossPageTints() throws {
+        for browser in [ColorScheme.light, .dark] {
+            for page in [ColorScheme.light, .dark] {
+                // Approximate the native material, or an opposing page beneath the contrast guard.
+                let sample = HStack(spacing: 0) {
+                    Rectangle().fill(ToolbarMenuInk.detail).frame(width: 10, height: 10)
+                    Color.clear.frame(width: 10, height: 10)
+                }
+                .toolbarPopoverSurface()
+                .environment(\.popoverScheme, browser)
+                .environment(\.colorScheme, page)
+                .background(Color(white: page == .dark ? 0.25 : 0.85))
+                let pixels = NSBitmapImageRep(cgImage: try XCTUnwrap(ImageRenderer(content: sample).cgImage))
+                func luminance(_ x: Int) throws -> Double {
+                    let color = try XCTUnwrap(pixels.colorAt(x: x, y: 5)?.usingColorSpace(.sRGB))
+                    func linear(_ channel: Double) -> Double {
+                        channel <= 0.04045 ? channel / 12.92 : pow((channel + 0.055) / 1.055, 2.4)
+                    }
+                    return 0.2126 * linear(color.redComponent) + 0.7152 * linear(color.greenComponent)
+                        + 0.0722 * linear(color.blueComponent)
+                }
+                let ink = try luminance(5), background = try luminance(15)
+                let ratio = (max(ink, background) + 0.05) / (min(ink, background) + 0.05)
+                XCTAssertGreaterThanOrEqual(ratio, 4.5, "Browser: \(browser), page: \(page)")
+            }
+        }
+    }
+
+    func testToolbarPopoverPreservesNativeBackdropOnlyInGlassMode() throws {
+        TestEnvironment.prepare()
+        let themes = BrowserThemes.shared
+        let previous = themes.glass
+        defer { themes.glass = previous }
+        for glass in [true, false] {
+            themes.glass = glass
+            // AppKit supplies the actual blur. Sample how much of that layer
+            // survives the SwiftUI wash without relying on a live web view.
+            let sample = Color.clear.frame(width: 20, height: 10)
+                .toolbarPopoverSurface()
+                .environment(\.popoverScheme, .light)
+                .environment(\.colorScheme, .light)
+                .background { HStack(spacing: 0) { Color.black; Color.white } }
+            let pixels = NSBitmapImageRep(cgImage: try XCTUnwrap(ImageRenderer(content: sample).cgImage))
+            let left = try XCTUnwrap(pixels.colorAt(x: 5, y: 5)?.usingColorSpace(.sRGB)).redComponent
+            let right = try XCTUnwrap(pixels.colorAt(x: 15, y: 5)?.usingColorSpace(.sRGB)).redComponent
+            if glass && !NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
+                && !NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast { XCTAssertGreaterThan(right - left, 0.6) }
+            else { XCTAssertEqual(left, right, accuracy: 0.01) }
+        }
+    }
+
     func testMacSurfaceSelectionStaysDistinctFromHover() {
         for dark in [false, true] {
             let resting = MacSurface.wash(dark: dark, selected: false, hovering: false)
@@ -31,6 +82,26 @@ import XCTest
             XCTAssertLessThan(hover, selected)
             XCTAssertEqual(selected, MacSurface.wash(dark: dark, selected: true, hovering: true))
         }
+    }
+
+    func testGlassAccessibilityFallbacksAndAddressCoverage() {
+        for role in [BrowserGlassRole.panel, .action, .sidebar, .editor, .address, .utility] {
+            XCTAssertEqual(role.opacity(reduceTransparency: true, increasedContrast: false), 1)
+            XCTAssertEqual(role.opacity(reduceTransparency: false, increasedContrast: true), 1)
+        }
+        // Never allow the already rendered URL underneath to show through the editor.
+        XCTAssertEqual(BrowserGlassRole.editor.opacity(reduceTransparency: false, increasedContrast: false), 1)
+        // The tint sits above the blur. Heavy washes made the page disappear.
+        for role in [BrowserGlassRole.panel, .utility] {
+            XCTAssertEqual(role.opacity(reduceTransparency: false, increasedContrast: false), 0)
+        }
+    }
+
+    func testGlassSelectionContrastAndWideEditor() {
+        XCTAssertEqual(PaletteResultRow.selectionInk(.yellow), .black)
+        XCTAssertEqual(PaletteResultRow.selectionInk(.black), .white)
+        XCTAssertEqual(PaletteSizing.sidebarEditorWidth(180), Look.sidebarSearchWidth)
+        XCTAssertEqual(PaletteSizing.sidebarEditorWidth(500), 500 - 2 * Look.inset)
     }
 
     private func fixture(isPrivate: Bool = false) -> TabStore {
@@ -144,6 +215,20 @@ import XCTest
         store.profileVisible = false
         menu.run { calls += 1 }
         XCTAssertEqual(calls, 1)
+    }
+
+    func testPaneAddressOriginExpiresWhenEditingEnds() throws {
+        let store = fixture()
+        store.current = store.tabs[0].id
+        store.splits = [try XCTUnwrap(Split(tabs: store.tabs.map(\.id)))]
+        store.toolbarAddress.fromPane = true
+        store.palette = .address
+        XCTAssertTrue(PaletteMode.address.usesToolbarAddress(in: store))
+        XCTAssertFalse(PaletteMode.address.usesSidebarAddress(in: store))
+        XCTAssertFalse(PaletteMode.newTab.usesToolbarAddress(in: store))
+        store.palette = nil
+        XCTAssertFalse(store.toolbarAddress.fromPane)
+        XCTAssertEqual(PaletteMode.address.usesSidebarAddress(in: store), !MainToolbar.shown)
     }
 
     func testToolbarLinkPillReservesTwoTargetsButOnlyShareInPrivateWindows() throws {

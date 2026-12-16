@@ -705,8 +705,10 @@ private struct ExtensionDetailView: View {
                 }.controlSize(.small)
                 Text("Copied diagnostics exclude website targets, personal paths, browsing content, credentials, and extension storage.")
                     .font(.caption).foregroundStyle(.secondary)
-            }.padding(24).frame(maxWidth: 720, alignment: .leading)
-                .padding(.leading, inColumn ? VanePageLayout.contentInset - 24 : 0)
+            }
+                .padding(.vertical, 24)
+                .padding(.horizontal, inColumn ? VanePageLayout.contentInset : 24)
+                .frame(maxWidth: inColumn ? .infinity : 720, alignment: .leading)
                 .frame(maxWidth: .infinity, alignment: inColumn ? .leading : .center)
         }
         .accessibilityLabel(entry.name + " details")

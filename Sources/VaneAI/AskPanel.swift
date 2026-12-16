@@ -109,12 +109,8 @@ struct AskPanel: View {
         .fixedSize()
         .animation(Motion.reduced ? nil : Look.quick, value: phases)
         .animation(Motion.reduced ? nil : Look.quick, value: blocker)
-        .buttonStyle(CompactControlStyle(bar: true)).font(Look.caption).foregroundStyle(Look.barText)
-        .background(chromeTheme.barFill, in: .rect(cornerRadius: Look.cardRadius))
-        .background(Look.barMaterial, in: .rect(cornerRadius: Look.cardRadius))
-        .hairline(radius: Look.cardRadius)
-        .shadow(color: Look.floatShadow, radius: Look.floatShadowRadius, y: Look.floatShadowY)
-        .environment(\.colorScheme, .dark)
+        .buttonStyle(CompactControlStyle(bar: true)).font(Look.caption)
+        .browserUtilityPanel(legacyFill: chromeTheme.barFill)
         .onAppear {
             blocker = AskOnPage.blocker(isPrivate: tab.isPrivate)
             // Arrived from the find bar's Ask pill: the query is the question.
@@ -189,7 +185,7 @@ struct AskPanel: View {
 private struct AskSkeleton: View {
     @State private var dim = false
     var body: some View {
-        RoundedRectangle(cornerRadius: 3).fill(.white.opacity(0.14))
+        RoundedRectangle(cornerRadius: 3).fill(Color.primary.opacity(0.14))
             .frame(width: 104, height: 8)
             .opacity(dim ? 0.45 : 1)
             .padding(.vertical, 4)

@@ -1,5 +1,6 @@
 import XCTest
 import AppKit
+import SwiftUI
 @testable import vane
 @testable import VaneExtensions
 
@@ -10,6 +11,20 @@ final class ExtensionManagerModelTests: XCTestCase {
         .init(id: "c", name: "Broken utility", version: "3.0", summary: "Missing source", enabled: true, needsAttention: true),
         .init(id: "d", name: "Paused utility", version: "1.0", summary: "Update failed", enabled: false, needsAttention: true),
     ]
+
+    @MainActor
+    func testSettingsColumnFillsAvailableWidthBetweenGutters() throws {
+        for width in [420, 752, 1340] {
+            let strip = Color.black.frame(height: 4).vanePageColumn().frame(width: CGFloat(width))
+            let pixels = NSBitmapImageRep(cgImage: try XCTUnwrap(ImageRenderer(content: strip).cgImage))
+            let inset = Int(VanePageLayout.contentInset)
+            for x in [inset - 1, inset, width - inset - 1, width - inset] {
+                let inside = (inset ..< width - inset).contains(x)
+                XCTAssertEqual(try XCTUnwrap(pixels.colorAt(x: x, y: 2)).alphaComponent,
+                               inside ? 1 : 0, accuracy: 0.01, "width \(width), x \(x)")
+            }
+        }
+    }
 
     func testSearchFindsInactiveMetadataAndFoldsCaseAndDiacritics() {
         XCTAssertEqual(ExtensionManagerModel.visible(items, query: " CAFE ", filter: .all).map(\.id), ["a"])

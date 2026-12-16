@@ -96,6 +96,25 @@ extension SiteControl {
     }
 }
 
+/// A flexible label keeps every switch on the same trailing edge.
+struct SiteToolSwitch: View {
+    let title: LocalizedStringKey
+    @Binding var isOn: Bool
+
+    init(_ title: LocalizedStringKey, isOn: Binding<Bool>) {
+        self.title = title
+        _isOn = isOn
+    }
+
+    var body: some View {
+        Toggle(isOn: $isOn) {
+            Text(title).frame(maxWidth: .infinity, alignment: .leading).contentShape(.rect)
+        }
+        .toggleStyle(.switch).controlSize(.small)
+    }
+}
+
+
 // MARK: - The popover
 
 /// Arc's layout at Arc's width: action tiles, the extensions as tiles, a Settings list whose
@@ -130,7 +149,7 @@ struct SiteControlPopover: View {
             if model.siteless {
                 Text("There is nothing to control on this page.")
                     .font(Look.caption)
-                    .foregroundStyle(Look.inkQuiet)
+                    .foregroundStyle(ToolbarMenuInk.detail)
                     .padding(Look.rowInset)
                     .frame(maxWidth: .infinity, alignment: .leading)
             } else if let page {
@@ -160,7 +179,7 @@ struct SiteControlPopover: View {
             }
         }
         .padding(Look.inset)
-        .frame(width: page == nil ? Look.siteWidth : 332)
+        .frame(width: page == nil ? Look.siteWidth : 364)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Site Control Center")
         .accessibilityValue(model.siteless ? "No page loaded" : "\(model.title), \(model.connection)")
@@ -319,10 +338,20 @@ struct SiteControlPopover: View {
                     Button { navigate(nil) } label: { Image(systemName: "chevron.left") }
                         .buttonStyle(.plain).accessibilityLabel("Back")
                 }
-                Image(systemName: tool.symbol).font(.title2).foregroundStyle(.secondary)
+                Group {
+                    if let icon = tab.favicon {
+                        Image(nsImage: icon).resizable().scaledToFit().frame(width: 20, height: 20)
+                    } else {
+                        Image(systemName: tool.symbol).font(.system(size: 17, weight: .medium))
+                    }
+                }
+                .frame(width: 32, height: 32)
+                .background(Color.primary.opacity(0.07), in: .rect(cornerRadius: 8))
+                .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(model.title).font(.headline).lineLimit(1).truncationMode(.middle)
-                    Text(tool.rawValue).font(.caption).foregroundStyle(.secondary)
+                        .help(model.title).accessibilityAddTraits(.isHeader)
+                    Text(tool.rawValue).font(.caption).foregroundStyle(ToolbarMenuInk.detail)
                 }
                 Spacer()
                 if tool == .settings {
@@ -332,16 +361,19 @@ struct SiteControlPopover: View {
             Divider()
             switch tool {
             case .privacy:
-                Label(model.connection, systemImage: model.glyph).font(.callout)
-                Text(model.blocking ? "Content blocking enabled" : "Content blocking disabled")
-                    .font(.headline)
+                Label(model.connection, systemImage: model.glyph)
+                    .font(.callout.weight(.medium)).padding(.horizontal, 8)
+                Divider()
                 ForEach(rows.filter { $0.id == .blocker }) { SiteControlRow(row: $0, tab: tab) }
                 if let origin = tab.currentURL.flatMap(SiteBoosts.origin) {
                     Divider()
-                    bannerControls(origin)
+                    bannerControls(origin).padding(.horizontal, 8)
                 }
-                Button("Filter Lists and Diagnostics…") { afterDismiss(.blockerSettings) }
-                Button("Clear Site Data…") { afterDismiss(.clearData) }
+                Divider()
+                VStack(spacing: 2) {
+                    Button("Filter Lists and Diagnostics…", systemImage: "list.bullet.rectangle") { afterDismiss(.blockerSettings) }
+                    Button("Clear Site Data…", systemImage: "trash") { afterDismiss(.clearData) }
+                }.buttonStyle(ToolbarMenuActionStyle())
             case .tweaks:
                 if let origin = tab.currentURL.flatMap(SiteBoosts.origin) {
                     QuickTweaks(tab: tab, origin: origin)
@@ -352,6 +384,8 @@ struct SiteControlPopover: View {
                         if let origin = tab.currentURL.flatMap(SiteBoosts.origin) {
                             options(origin, model: model)
                         }
+                        Divider()
+                        section("Page controls")
                         ForEach(rows.filter { [.zoom, .blocker, .reader, .pictureInPicture, .translateOffers].contains($0.id) }) {
                             SiteControlRow(row: $0, tab: tab)
                         }
@@ -369,11 +403,18 @@ struct SiteControlPopover: View {
                             ForEach(rows) { row in
                                 if case .ext(let i) = row.id, contexts.indices.contains(i), let url = tab.currentURL {
                                     let context = contexts[i]
-                                    Toggle(row.title, isOn: Binding(get: { context.hasAccess(to: url) }, set: { _ in
+                                    Toggle(isOn: Binding(get: { context.hasAccess(to: url) }, set: { _ in
                                         guard SiteControl.contexts(on: tab).contains(where: { $0 === context }) else { return }
                                         SiteControl.toggleAccess(context, on: tab, shown: url)
                                         SiteChanges.shared.bump()
-                                    })).toggleStyle(.switch).controlSize(.small).padding(.horizontal, Look.rowInset)
+                                    })) {
+                                        HStack {
+                                            ActionIcon(host: tab.extensions, context: context, tab: tab, badge: nil)
+                                                .accessibilityHidden(true)
+                                            Text(row.title).lineLimit(1).truncationMode(.middle).help(row.title)
+                                            Spacer(minLength: 4)
+                                        }
+                                    }.toggleStyle(.switch).controlSize(.small).padding(.horizontal, Look.rowInset)
                                 }
                             }
                         }
@@ -397,6 +438,7 @@ struct SiteControlPopover: View {
     private func bannerControls(_ origin: String) -> some View {
         let inherited = CookieBannerMode.setting(tab.profileID)
         return VStack(alignment: .leading, spacing: 5) {
+            Text("Cookie banners").font(.body.weight(.medium))
             Picker("Cookie banners", selection: Binding<CookieBannerMode?>(
                 get: { SitePolicy.read(origin, tab: tab).cookieBanners },
                 set: { mode in
@@ -405,11 +447,12 @@ struct SiteControlPopover: View {
                     save(next, origin: origin, reload: false)
                 }
             )) {
-                Text("Default: " + inherited.title).tag(nil as CookieBannerMode?)
+                Text(inherited.title + " (default)").tag(nil as CookieBannerMode?)
                 ForEach(CookieBannerMode.allCases, id: \.self) { Text($0.title).tag(Optional($0)) }
             }
+            .labelsHidden().frame(maxWidth: .infinity, alignment: .leading)
             Text(CookieBannerMode.result(for: tab) ?? "Hide notices makes no choice. Reject optional also clicks recognized refusal buttons.")
-                .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                .font(.caption).foregroundStyle(ToolbarMenuInk.detail).fixedSize(horizontal: false, vertical: true)
         }
     }
 
@@ -423,27 +466,28 @@ struct SiteControlPopover: View {
             })
         }
         return VStack(alignment: .leading, spacing: 9) {
-            Toggle("Compatibility Mode", isOn: Binding(get: { model.actAsChrome }, set: { _ in
+            SiteToolSwitch("Compatibility Mode", isOn: Binding(get: { model.actAsChrome }, set: { _ in
                 SiteControl.act(.actAsChrome, on: tab)
             })).disabled(model.userAgentOverridden)
             Text(model.userAgentOverridden ? "Develop → User Agent overrides this setting." :
                  "Act as Chrome on this host. Reloads the page; streaming may stop working.")
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.caption).foregroundStyle(ToolbarMenuInk.detail)
             Divider()
             bannerControls(origin)
-            Toggle("Enable JavaScript", isOn: binding(\.javascript))
+            Divider()
+            SiteToolSwitch("Enable JavaScript", isOn: binding(\.javascript))
             if !tab.isPrivate {
                 if policy.inactive(for: tab.profileID) {
                     Label("Network rules inactive", systemImage: "exclamationmark.triangle")
                     Button("Retry network rules") { save(policy, origin: origin) }
                 }
-                Toggle("Block web fonts", isOn: binding(\.blockFonts))
-                Toggle("Block request cookies", isOn: binding(\.blockCookies))
+                SiteToolSwitch("Block web fonts", isOn: binding(\.blockFonts))
+                SiteToolSwitch("Block request cookies", isOn: binding(\.blockCookies))
                     .help("Suppress cookies on network requests, not access to stored site data.")
             }
-            Toggle("Pause auto-play", isOn: binding(\.pauseAutoplay))
-            Text("Pause media in the main document until your first interaction. Embedded frames are unaffected.").font(.caption).foregroundStyle(.secondary)
-        }.toggleStyle(.switch).controlSize(.small).padding(.horizontal, Look.rowInset).padding(.vertical, 6)
+            SiteToolSwitch("Pause auto-play", isOn: binding(\.pauseAutoplay))
+            Text("Pause media in the main document until your first interaction. Embedded frames are unaffected.").font(.caption).foregroundStyle(ToolbarMenuInk.detail)
+        }.padding(.horizontal, Look.rowInset).padding(.vertical, 6)
     }
 
     private func save(_ policy: SitePolicy, origin: String, reset: Bool = false, reload: Bool = true) {
@@ -511,7 +555,7 @@ private struct SettingItem: View {
                     .background(setting.on ? Look.ink(0.9) : Look.ink(0.16), in: .circle)
                 VStack(alignment: .leading, spacing: 0) {
                     Text(setting.title).font(Look.heading).foregroundStyle(Look.inkPrimary).lineLimit(1)
-                    Text(setting.value).font(Look.caption).foregroundStyle(Look.inkTertiary).lineLimit(1)
+                    Text(setting.value).font(Look.caption).foregroundStyle(ToolbarMenuInk.detail).lineLimit(1)
                 }
                 Spacer(minLength: 0)
             }
@@ -746,14 +790,14 @@ private struct SiteControlRow: View {
                 // Shrinks a little before truncating: "Notifications" beside a picker.
                 Text(row.title).font(Look.rowTitle).lineLimit(1).minimumScaleFactor(0.85)
                 if let note = inlineNote {
-                    Text(note).font(Look.caption).foregroundStyle(Look.inkQuiet)
+                    Text(note).font(Look.caption).foregroundStyle(ToolbarMenuInk.detail)
                         .lineLimit(3).fixedSize(horizontal: false, vertical: true)
                 }
             }
             Spacer(minLength: Look.rowGap)
             control
         }
-        .foregroundStyle(row.inert ? Look.inkDisabled : Look.inkPrimary)
+        .foregroundStyle(row.inert ? ToolbarMenuInk.detail : Color.primary)
         .padding(.horizontal, Look.rowInset)
         .padding(.vertical, Look.rowPadding)
         .frame(minHeight: Look.rowHeight)
@@ -823,7 +867,7 @@ private struct SiteControlRow: View {
             }
         case .action:
             Image(systemName: "chevron.right").font(Look.caption)
-                .foregroundStyle(Look.inkQuiet).accessibilityHidden(true)
+                .foregroundStyle(ToolbarMenuInk.detail).accessibilityHidden(true)
         }
     }
 

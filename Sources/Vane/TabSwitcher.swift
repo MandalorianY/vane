@@ -184,10 +184,16 @@ struct TabSwitcherOverlay: View {
                 }
             }
             .padding(Look.inset)
-            .background(chromeTheme.barFill, in: .rect(cornerRadius: Look.barRadius))
-            .background(Look.barMaterial, in: .rect(cornerRadius: Look.barRadius))
-            .hairline(radius: Look.barRadius, Look.barStroke)
-            .shadow(color: Look.barShadow, radius: Look.barShadowRadius, y: Look.barShadowY)
+            .background {
+                if Look.mac {
+                    BrowserGlass(role: .panel)
+                } else {
+                    MenuBackdrop(shape: RoundedRectangle(cornerRadius: Look.barRadius), fill: chromeTheme.barFill)
+                        .hairline(radius: Look.barRadius, Look.barStroke)
+                        .shadow(color: Look.barShadow, radius: Look.barShadowRadius, y: Look.barShadowY)
+                }
+            }
+            .barColorScheme()
             .transition(.opacity.combined(with: .scale(scale: Look.appearScale)))
             .vaneMotionPolicy()
             .accessibilityElement(children: .contain)
@@ -203,17 +209,19 @@ private struct SwitcherCard: View {
     let highlighted: Bool
 
     var body: some View {
+        let highlight = chromeTheme.floating.barHighlight
+        let ink = Look.mac && highlighted ? PaletteResultRow.selectionInk(highlight) : Look.barSelectedText
         VStack(spacing: Look.inset) {
             SiteIcon(icon: tab.favicon, size: Look.switcherIcon)
             Text(TidyTitles.title(for: tab))
                 .font(Look.small)
                 .lineLimit(2)
                 .multilineTextAlignment(.center)
-                .foregroundStyle(highlighted ? Look.barSelectedText : Look.barText)
+                .foregroundStyle(highlighted ? ink : BarInk.text)
         }
         .padding(.horizontal, Look.inset)
         .frame(width: Look.switcherCard, height: Look.switcherCardHeight)
-        .background(highlighted ? chromeTheme.barHighlight : .clear, in: .rect(cornerRadius: Look.pillRadius))
+        .background(highlighted ? highlight : .clear, in: .rect(cornerRadius: Look.pillRadius))
         .animation(Motion.reduced ? nil : Look.quick, value: highlighted)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(TidyTitles.title(for: tab))

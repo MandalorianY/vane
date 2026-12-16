@@ -2086,6 +2086,7 @@ private struct SpaceCard: View {
     @EnvironmentObject var profiles: ProfileManager
     @Bindable private var library = Library.shared
     @Environment(\.colorScheme) private var scheme
+    private var backgroundGlass = BackgroundGlassPolicy()
     package let space: Space
     let snapshot: LibrarySpaceCatalog.Entry?
     let destinations: [Space]
@@ -2170,7 +2171,7 @@ private struct SpaceCard: View {
         let systemDark = NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua])
             .map { $0 == .darkAqua } ?? (scheme == .dark)
         var wash = ThemeWash.space(space, fallback: store.profile, profiles: profiles.profiles, systemDark: systemDark,
-                                   glass: BrowserThemes.shared.glass)
+                                   glass: backgroundGlass.enabled(isPrivate: store.isPrivate))
         wash.opacity = 1
         return ThemeWashView(wash: wash)
     }

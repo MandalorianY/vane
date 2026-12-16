@@ -3,8 +3,7 @@ import SwiftUI
 // Interface style › Mac (`Look.mac`): Vane's chrome dressed the way macOS's own apps are.
 // The sidebar's buttons sit on Liquid Glass in the round and capsule groups Safari uses,
 // in a roomier top row; folders take Finder's symbol in the sidebar's ink; and a
-// frameless page meets the sidebar at a hairline. Read once at launch, like Streamlined,
-// whose density it shares: the top row's height places the traffic lights.
+// frameless page meets the sidebar at a hairline. The top row also positions the traffic lights.
 //
 // Kept in this file so the shared views only gain a modifier or a branch each.
 
@@ -91,7 +90,7 @@ struct MacSidebarSeparator: View {
 /// as Safari's address suggestions and AppKit's menus draw theirs.
 enum MacSurface {
     static let rowRadius: CGFloat = 10
-    static let controlInk = Look.mac ? Look.inkPrimary : Look.inkSecondary
+    static var controlInk: Color { Look.mac ? Look.inkPrimary : Look.inkSecondary }
 
     static func wash(dark: Bool, selected: Bool, hovering: Bool) -> Double {
         if selected { return dark ? 0.17 : 0.66 }
@@ -99,9 +98,129 @@ enum MacSurface {
         return dark ? 0.08 : 0.36
     }
 
-    /// Thin enough over `Look.barMaterial` that the blur, not a flat ground, is the surface.
-    static let fill = Color(nsColor: .windowBackgroundColor).opacity(0.72)
+    static let fill = Color(nsColor: .windowBackgroundColor)
     static let hovered = Color(nsColor: .labelColor).opacity(0.06)
+}
+
+/// One glass layer per surface, behind the controls. Repeated rows and tiles
+/// use MacQuietFill instead, so scrolling never creates a glass layer per result.
+enum BrowserGlassRole: Equatable {
+    case panel, editor, address, action, sidebar, utility
+
+    var radius: CGFloat {
+        switch self {
+        case .panel: 18
+        case .utility: 12
+        case .editor, .address: Look.pillHeight / 2
+        case .action: MacSurface.rowRadius
+        case .sidebar: Look.floatingSidebarRadius
+        }
+    }
+
+    func opacity(reduceTransparency: Bool, increasedContrast: Bool) -> Double {
+        if reduceTransparency || increasedContrast { return 1 }
+        switch self {
+        case .editor: return 1 // Cover the resting URL underneath the editor.
+        case .panel, .utility: return 0 // The system owns the material tint.
+        case .address: return 0.30
+        case .action: return 0.14
+        case .sidebar: return 0 // The sidebar already has a Space-specific wash.
+        }
+    }
+}
+
+/// Native regular glass follows the system Liquid Glass preference. Do not
+/// stack a material, neutral wash, or a forced clear variant over it.
+struct MenuBackdrop<S: Shape>: View {
+    let shape: S
+    let fill: Color
+    private var policy = BackgroundGlassPolicy()
+
+    var body: some View {
+        Group {
+            if policy.menuGlass {
+                // Keep the Space/command color on the two non-Mac styles.
+                let tint = Look.mac ? nil : fill.opacity(0.12)
+                Color.clear.glassEffect(.regular.tint(tint), in: shape)
+            } else {
+                shape.fill(fill)
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+struct BrowserGlass: View {
+    let role: BrowserGlassRole
+    var radius: CGFloat? = nil
+    var tint: Color? = nil
+    @Environment(\.accessibilityReduceTransparency) private var reduced
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.displayScale) private var scale
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: radius ?? role.radius, style: .continuous)
+        let solid = reduced || contrast == .increased
+        let opacity = role.opacity(reduceTransparency: reduced, increasedContrast: contrast == .increased)
+        ZStack {
+            // The focused editor sits over text, not an empty backdrop. Put its
+            // opaque ground under the glass; other roles let the page show through.
+            if role == .editor { shape.fill(Color(nsColor: Look.pageGround)) }
+            if role == .panel || role == .utility {
+                MenuBackdrop(shape: shape, fill: Color(nsColor: Look.pageGround))
+            } else {
+                if !solid { Color.clear.glassEffect(.regular, in: shape) }
+                if role != .editor { shape.fill(Color(nsColor: Look.pageGround).opacity(opacity)) }
+            }
+            if let tint, !solid { shape.fill(tint.opacity(0.13)) }
+            if role == .editor {
+                shape.strokeBorder(Color.accentColor.opacity(solid ? 1 : 0.78), lineWidth: solid ? 3 : 2)
+            } else if solid {
+                shape.strokeBorder(Color.primary.opacity(0.45), lineWidth: 1 / max(1, scale))
+            } else if role == .panel {
+                shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.26), .white.opacity(0.05)],
+                                                  startPoint: .top, endPoint: .bottom),
+                                   lineWidth: 1 / max(1, scale))
+            }
+        }
+        .shadow(color: role == .panel ? BarInk.shadow : .clear, radius: 22, y: 8)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+/// Shared by Find and Ask so switching modes changes content, not materials.
+extension View {
+    package func browserUtilityPanel(legacyFill: Color) -> some View {
+        foregroundStyle(BarInk.text)
+            .background {
+                if Look.mac {
+                    BrowserGlass(role: .utility)
+                } else {
+                    MenuBackdrop(shape: RoundedRectangle(cornerRadius: Look.cardRadius),
+                                 fill: legacyFill)
+                        .hairline(radius: Look.cardRadius)
+                }
+            }
+            .shadow(color: Look.floatShadow, radius: Look.floatShadowRadius, y: Look.floatShadowY)
+            .barColorScheme()
+    }
+
+    package func browserNotice(radius: CGFloat, legacyFill: Color, tint: Color = .clear) -> some View {
+        background {
+            if Look.mac {
+                BrowserGlass(role: .utility, radius: radius, tint: tint)
+            } else {
+                RoundedRectangle(cornerRadius: radius)
+                    .fill(legacyFill)
+                    .background(tint.opacity(Look.toastTint), in: .rect(cornerRadius: radius))
+                    .background(Look.barMaterial, in: .rect(cornerRadius: radius))
+                    .overlay { RoundedRectangle(cornerRadius: radius).strokeBorder(Look.barStroke, lineWidth: 1) }
+                    .allowsHitTesting(false)
+            }
+        }
+    }
 }
 
 /// The command bar's ink. Arc's is white alphas on a ground that is always dark; Mac
@@ -203,13 +322,14 @@ private struct MacQuietFill<S: InsettableShape>: View {
     }
 }
 
-/// The sidebar's address pill in Mac style: Safari's capsule, a shade lighter under the
-/// pointer.
+/// The sidebar and toolbar use the same resting field, without a focus ring.
 struct MacAddressFill: View {
     let hovering: Bool
 
     var body: some View {
-        MacQuietFill(shape: Capsule(), hovering: hovering)
+        BrowserGlass(role: .address)
+            .overlay { Capsule().fill(hovering ? Look.controlFill : .clear) }
+            .allowsHitTesting(false)
     }
 }
 

@@ -667,16 +667,16 @@ struct PasswordUndoToast: View {
     var body: some View {
         HStack(spacing: Look.inset) {
             Text(text).font(Look.Typography.secondary.font)
-                .foregroundStyle(Look.barSelectedText)
+                .foregroundStyle(Look.mac ? Color.primary : Look.barSelectedText)
                 .lineLimit(1).truncationMode(.middle)
                 .accessibilityFocused($spoken, equals: .text)
             Button("Undo", action: undo)
                 .buttonStyle(TactileButtonStyle(scales: false))
                 .font(Look.Typography.shortcut.font)
-                .foregroundStyle(Look.barText)
+                .foregroundStyle(Look.mac ? Color.primary : Look.barText)
                 .padding(.horizontal, Look.inset)
                 .frame(minHeight: Look.control)
-                .background(chromeTheme.barSelected, in: .capsule)
+                .background(Look.mac ? Look.controlFill : chromeTheme.barSelected, in: .capsule)
                 .focused($keyFocused)
                 .accessibilityFocused($spoken, equals: .button)
                 .accessibilityHint("Or press Command-Z.")
@@ -685,10 +685,15 @@ struct PasswordUndoToast: View {
         .padding(.trailing, Look.inset / 2)
         .padding(.vertical, Look.inset / 2)
         .frame(minHeight: Look.toastHeight)
-        // ponytail: .circular — the default continuous capsule draws edge ticks in offscreen snapshots.
-        .background(chromeTheme.barFill, in: Capsule(style: .circular))
-        .background(Look.barMaterial, in: Capsule(style: .circular))
-        .overlay { Capsule(style: .circular).strokeBorder(Look.barStroke, lineWidth: 1).allowsHitTesting(false) }
+        .background {
+            if Look.mac {
+                Color.clear.browserNotice(radius: Look.toastHeight / 2, legacyFill: chromeTheme.barFill)
+            } else {
+                Capsule(style: .circular).fill(chromeTheme.barFill)
+                    .background(Look.barMaterial, in: Capsule(style: .circular))
+                    .overlay { Capsule(style: .circular).strokeBorder(Look.barStroke, lineWidth: 1) }
+            }
+        }
         .shadow(color: Look.floatShadow, radius: Look.floatShadowRadius, y: Look.floatShadowY)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(text)

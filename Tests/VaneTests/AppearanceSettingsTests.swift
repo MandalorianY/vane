@@ -5,13 +5,55 @@ import XCTest
 @testable import VaneSettings
 
 @MainActor final class AppearanceSettingsTests: XCTestCase {
+    func testLiveStyleChangesRefreshExistingChromeAndNativeGeometry() async throws {
+        TestEnvironment.prepare()
+        _ = NSApplication.shared
+        let loop = try await NativeFixtureApplicationLoop.acquire(activationPolicy: .accessory)
+        do {
+            try await exerciseStyleChanges()
+        } catch { try await loop.close(); throw error }
+        try await loop.close()
+    }
+
+    private func exerciseStyleChanges() async throws {
+        let previous = Look.interfaceStyle.choice
+        defer {
+            Look.interfaceStyle.update(previous == .mac ? "mac" : previous == .streamlined ? "streamlined" : "default")
+        }
+        struct Probe: View {
+            var body: some View {
+                Color.clear.frame(width: MainToolbar.height, height: Look.rowHeight + Look.rowGap)
+            }
+        }
+        Look.interfaceStyle.update("default")
+        let hosts = [NSHostingView(rootView: Probe()), NSHostingView(rootView: Probe())]
+        let windows = hosts.map { host in
+            let window = NSWindow(contentRect: NSRect(x: -10000, y: -10000, width: 100, height: 100),
+                                  styleMask: [.borderless], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.contentView = host
+            window.orderBack(nil)
+            return window
+        }
+        defer { windows.forEach { $0.close() } }
+        for (style, pitch, centre) in [("default", 41.0, 23.0), ("streamlined", 32, 23),
+                                       ("mac", 38, 27), ("streamlined", 32, 23), ("default", 41, 23)] {
+            Look.interfaceStyle.update(style)
+            XCTAssertEqual(Look.mac, style == "mac")
+            XCTAssertEqual(Look.lightsCentre, centre)
+            XCTAssertEqual(Look.spaceDotHit, style == "mac" ? 34 : 28)
+            let expected = CGSize(width: style == "mac" ? 54 : 36, height: pitch)
+            try await compatibilityWait { hosts.allSatisfy { $0.fittingSize == expected } }
+            for host in hosts {
+                XCTAssertTrue(host.window?.contentView === host, style)
+            }
+        }
+    }
+
     func testAppearanceReplacesIconAndReadsTheInterfaceStylePreference() async throws {
         TestEnvironment.prepare()
         _ = NSApplication.shared
         let loop = try await NativeFixtureApplicationLoop.acquire(activationPolicy: .accessory)
-        // Look.mac is read once per process: settle it before writing "mac", or every
-        // test after this one in the shard would run in the Mac style.
-        _ = Look.mac
         let oldStyle = UserDefaults.vane.object(forKey: Look.interfaceStyleKey)
         defer { UserDefaults.vane.set(oldStyle, forKey: Look.interfaceStyleKey) }
         do {

@@ -3,14 +3,14 @@ import vane
 import VaneSettingsKit
 
 struct BackgroundSettings: View {
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    private var backgroundGlass = BackgroundGlassPolicy()
     let scheme: ColorScheme
     @Bindable var themes: BrowserThemes
 
     var body: some View {
         VStack(spacing: 0) {
             SettingsRow("Background", icon: "square.on.square", tint: .cyan) {
-                Text("Sidebar and empty page").font(Look.footnote).foregroundStyle(.secondary)
+                Text("Sidebar, empty page and menus").font(Look.footnote).foregroundStyle(.secondary)
                 Picker("Background", selection: $themes.glass) {
                     Text("Solid").tag(false)
                     Text("Glass").tag(true)
@@ -18,20 +18,24 @@ struct BackgroundSettings: View {
                 .labelsHidden().pickerStyle(.segmented).fixedSize()
             }
             if themes.glass {
-                if reduceTransparency {
-                    Footnote("Glass is paused while Reduce Transparency is on in macOS.")
-                } else {
+                switch backgroundGlass.pause {
+                case .reduceTransparency:
+                    Footnote("Background blur is paused while Reduce Transparency is on in macOS.")
+                case .increaseContrast:
+                    Footnote("Background blur is paused while Increase Contrast is on in macOS.")
+                case nil:
                     let live = themes.binding(for: scheme)
                     let transparency = Binding {
                         live.wrappedValue.shownTransparency(dark: scheme == .dark)
                     } set: { live.wrappedValue.transparency = $0 }
                     SettingsRow(themes.separate ? (scheme == .dark ? "Dark transparency" : "Light transparency") : "Transparency") {
                         Slider(value: transparency, in: 0...1) {
-                            Text("Background transparency")
+                            Text("Sidebar and empty page transparency")
                         } onEditingChanged: { editing in
                             if !editing { themes.finishPreview() }
                         }
                         .labelsHidden().frame(width: 232)
+                        .help("Adjust the sidebar and empty page. Menus follow the macOS Liquid Glass appearance.")
                         Text(transparency.wrappedValue, format: .percent.precision(.fractionLength(0)))
                             .monospacedDigit().frame(width: 42, alignment: .trailing)
                     }
@@ -79,14 +83,7 @@ struct WindowBorderSettings: View {
                 }
                 .accessibilityLabel("Customize window border")
                 .help("Customize window border")
-                .popover(isPresented: $editing) {
-                    editor
-                        // A colour choice is a border choice: keep it painting when it later
-                        // goes back to following the sidebar, instead of the untouched 0.
-                        .onChange(of: colors.wrappedValue.border) {
-                            if storedOpacity == nil { storedOpacity = BrowserPageFrame.defaultOpacity }
-                        }
-                }
+                .popover(isPresented: $editing) { editor }
             }
             Picker("Window Border", selection: $hidden) {
                 Text("No Border").tag(true)
@@ -99,10 +96,20 @@ struct WindowBorderSettings: View {
         .animation(Motion.reduced ? nil : Look.quick, value: hidden)
     }
 
+    // Only an explicit edit should opt into a visible border. A scheme switch
+    // or a reset can change the observed swatch without any user edit.
+    private var border: Binding<String> {
+        Binding(get: { colors.wrappedValue.border }, set: { value in
+            guard value != colors.wrappedValue.border else { return }
+            colors.border.wrappedValue = value
+            if storedOpacity == nil { storedOpacity = BrowserPageFrame.defaultOpacity }
+        })
+    }
+
     private var editor: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(themes.separate ? (scheme == .dark ? "Border color · Dark" : "Border color · Light") : "Border color").font(.headline)
-            AppearancePalette(hex: colors.border, customLabel: "Custom border color", resetLabel: "Follow sidebar", finish: themes.finishPreview)
+            AppearancePalette(hex: border, customLabel: "Custom border color", resetLabel: "Follow sidebar", finish: themes.finishPreview)
             Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 10) {
                 GridRow {
                     Text("Opacity")
