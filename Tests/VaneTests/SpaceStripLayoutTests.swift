@@ -19,6 +19,20 @@ final class SpaceStripLayoutTests: XCTestCase {
         XCTAssertEqual(row.addressSlot(width: 1050, lead: 380, trail: 210).midX, 525)
     }
 
+    @MainActor func testGlassFieldKeepsEqualGuttersWithUnevenGroups() {
+        XCTAssertEqual(ToolbarDensity(width: 180, lights: true), .menuOnly)
+        XCTAssertEqual(ToolbarDensity(width: 260, lights: false), .compact)
+        XCTAssertEqual(ToolbarDensity(width: 490, lights: true), .compact)
+        XCTAssertEqual(ToolbarDensity(width: 490, lights: false), .full)
+        let row = MainToolbarRow(spacing: 8, fillsAddress: true)
+        for (lead, trail) in [(380, 210), (95, 250)] {
+            let slot = row.addressSlot(width: 1050, lead: CGFloat(lead), trail: CGFloat(trail))
+            XCTAssertEqual(slot.minX, CGFloat(lead + 8))
+            XCTAssertEqual(slot.maxX, CGFloat(1050 - trail - 8))
+        }
+        XCTAssertEqual(row.addressSlot(width: 260, lead: 155, trail: 130).width, 0)
+    }
+
     func testToolbarMakesRoomForWindowControls() {
         XCTAssertEqual(ToolbarSpaceSize(width: 650, lights: false), .hidden)
         XCTAssertEqual(ToolbarSpaceSize(width: 720, lights: false), .compact)

@@ -22,6 +22,17 @@ import XCTest
         }
     }
 
+    func testMacSurfaceSelectionStaysDistinctFromHover() {
+        for dark in [false, true] {
+            let resting = MacSurface.wash(dark: dark, selected: false, hovering: false)
+            let hover = MacSurface.wash(dark: dark, selected: false, hovering: true)
+            let selected = MacSurface.wash(dark: dark, selected: true, hovering: false)
+            XCTAssertLessThan(resting, hover)
+            XCTAssertLessThan(hover, selected)
+            XCTAssertEqual(selected, MacSurface.wash(dark: dark, selected: true, hovering: true))
+        }
+    }
+
     private func fixture() -> TabStore {
         TestEnvironment.prepare()
         let store = TabStore(profileID: UUID(), session: [])

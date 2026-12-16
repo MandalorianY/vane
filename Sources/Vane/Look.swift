@@ -476,10 +476,10 @@ package enum Look {
 
     /// Arc's four strengths of type on the sidebar: a tab title (#D4D5D4 on its ground),
     /// the glyphs and the host, the space name and New Tab, and Tidy | Clear.
-    package static let inkPrimary = ink(0.80)
-    package static let inkSecondary = ink(0.60)
-    package static let inkTertiary = ink(0.45)
-    package static let inkQuiet = ink(0.30)
+    package static let inkPrimary = ink(mac ? 0.87 : 0.80)
+    package static let inkSecondary = ink(mac ? 0.70 : 0.60)
+    package static let inkTertiary = ink(mac ? 0.60 : 0.45)
+    package static let inkQuiet = ink(mac ? 0.48 : 0.30)
     /// A disabled glyph (Arc's forward arrow with nowhere to go: 115 on 66).
     package static let inkDisabled = ink(0.26)
 
@@ -487,7 +487,7 @@ package enum Look {
     /// read as the same material rather than four different greys. Arc: rest and hover are
     /// one step (84 on 66), the selection two (102 on 66), and a hovered pill or tile takes
     /// the selection's step because it is a button, not a row among rows.
-    static let hoveredAlpha = 0.10
+    static let hoveredAlpha = mac ? 0.07 : 0.10
     package static let hovered = ink(hoveredAlpha)
     static let pillFill = ink(hoveredAlpha)
     static let selectedAlpha = 0.19
