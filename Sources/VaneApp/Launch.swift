@@ -100,6 +100,7 @@ if args.first == "import" {
     WebNotifications.clearAtLaunch()
     FirstLaunch.prepare()
     await Suspension.SpaceState.prepare(profiles: ProfileManager.shared.profiles.map(\.id), in: Store.directory)
+    await SitePolicy.prepare(profiles: ProfileManager.shared.profiles.map(\.id))
     await SiteBoosts.prepare(profiles: ProfileManager.shared.profiles.map(\.id))
 
     // Before the first window, and so before the Dock tile is first drawn: the tile belongs to

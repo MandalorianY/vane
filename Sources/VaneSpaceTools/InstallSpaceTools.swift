@@ -8,6 +8,7 @@ extension SpaceToolsHooks {
         makeThemeEditor = { store, space, naming, canEdit, saveSpace in
             AnyView(ThemeEditor(store: store, space: space, naming: naming, canEdit: canEdit, saveSpace: saveSpace))
         }
+        quickSiteControls = { tab, tool in AnyView(SiteControlPopover(tab: tab, initial: tool)) }
         siteControls = { tab in AnyView(SiteControlPopover(tab: tab)) }
         spaceIcons = { store, space in AnyView(SpaceIcons(store: store, space: space)) }
         deleteSpace = { SpaceActions.deleteSpace($0, in: $1) }

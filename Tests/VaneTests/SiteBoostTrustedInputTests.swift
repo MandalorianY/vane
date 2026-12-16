@@ -14,12 +14,13 @@ import XCTest
             var crypto = {getRandomValues: value => value.fill(1)};
             var CSS = {escape: value => value};
             class CSSStyleSheet { replaceSync() {} }
+            class MutationObserver { observe() {} disconnect() {} }
             var window = globalThis, listeners = {}, messages = [], prevented = 0, measured = 0;
             window.webkit = {messageHandlers:{vaneBoost:{postMessage: message => messages.push(message)}}};
             window.addEventListener = (type, callback) => listeners[type] = callback;
             window.removeEventListener = type => delete listeners[type];
             var innerWidth = 800, innerHeight = 600;
-            var document = {body:{contains:() => true}, documentElement:{append:() => {}},
+            var document = {addEventListener: window.addEventListener, body:{contains:() => true}, documentElement:{append:() => {}},
                 createElement:() => ({dataset:{}, style:{setProperty:() => {}}, remove:() => {}, append:() => {},
                     addEventListener:() => {}, contains:() => false, getBoundingClientRect:() => ({x:0,y:0,width:100,height:30})}),
                 querySelectorAll:() => [target]};

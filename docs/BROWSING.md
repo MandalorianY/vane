@@ -47,7 +47,41 @@ you can drag it to move the window. The setting applies to every window.
 Little Vane and Peek keep their own bar. To hide it until you point at the top edge, turn
 on **Settings → Links → Auto-hide toolbar in Little Vane and Peek**.
 
+## Cookie banners
+
+Choose **Cookie banners** in **Content Blocking** to set a profile default.
+The **Privacy Report** shield and **Website Settings** gear let you override it for
+the current origin (scheme, host and port). Changes apply to open pages without
+reloading. Pick **Default** to follow the profile again.
+
+- **Hide notices** (default) hides small, fixed, informational cookie notices without
+  making a consent choice. If a notice gains controls, Vane shows it again.
+- **Reject optional** also tries a single explicit refusal on supported banners such
+  as OneTrust, Cookiebot, Didomi and CookieYes. It does not choose Accept, edit
+  granular preferences or submit forms. The shield reports a click, not a guarantee
+  that the site honored it. If you start interacting with the banner, Vane steps aside.
+- **Off** restores notices hidden by Vane. It cannot undo a choice already recorded
+  by a website. Use the site's privacy settings to change an earlier decision.
+
+Detection runs locally in the main document for a short time after it becomes visible.
+Unrecognized prompts, embedded frames and consent walls may still need your input.
+Private windows start with **Hide notices** and keep overrides only for the session.
+Banner handling is separate from network blocking and **Block request cookies**.
+
 ## Site Controls
+
+On a website, open **Site Controls** in the sidebar address pill or use the three
+buttons beside Back and Forward in the wide toolbar (**⇧⌘D** toggles the toolbar):
+
+- **Shield — Privacy Report** shows connection and content-blocking status, not a tracker count.
+- **Brush — Page Tweaks** adjusts text size, font, theme and sticky headers. Erase elements
+  opens the Boost picker. Reset appearance keeps custom CSS and erased elements.
+- **Gear — Website Settings** opens permissions, zoom, compatibility (Act as Chrome),
+  JavaScript and media controls. Pause auto-play covers main-document media until
+  interaction, not embedded frames. Regular windows can also block web fonts and
+  request cookies. Blocking request cookies does not clear stored data.
+
+Reset Website Settings leaves Boosts, site data, extensions and device grants intact.
 
 Click the Site Controls button in the address pill for quick actions on the current site:
 **Share**, **Boost**, **Capture**, and **Reader**, plus a tile for each installed

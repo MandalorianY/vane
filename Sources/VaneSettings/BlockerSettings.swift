@@ -19,6 +19,17 @@ package struct BlockerSettingsSection: View {
     package var body: some View {
         SettingsSection("Content Blocking") {
             SettingsCard {
+                if profileID != Profile.incognito.id {
+                    SettingsRow("Cookie banners") {
+                        Picker("Cookie banners", selection: Binding(
+                            get: { CookieBannerMode.setting(profileID) },
+                            set: { CookieBannerMode.set($0, for: profileID) }
+                        )) {
+                            ForEach(CookieBannerMode.allCases, id: \.self) { Text($0.title).tag($0) }
+                        }.labelsHidden().fixedSize()
+                    }
+                    Footnote("Hide notices makes no consent choice. Reject optional also clicks recognized refusal buttons, never Accept. Change individual sites under the privacy shield.")
+                }
                 SettingsRow("Rule status") {
                     Text(status.updating ? "Compiling…" : status.message)
                         .font(Look.caption).foregroundStyle(Look.inkSecondary)

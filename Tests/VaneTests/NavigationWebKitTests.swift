@@ -38,6 +38,199 @@ import XCTest
         return navigation
     }
 
+    private func bannerPage(_ html: String, check: () async throws -> Void) async throws {
+        let previous = NSApp.activationPolicy()
+        let loop = try await NativeFixtureApplicationLoop.acquire(activationPolicy: .accessory)
+        defer { NSApp.setActivationPolicy(previous) }
+        let window = NSWindow(contentRect: CGRect(x: 80, y: 120, width: 720, height: 480),
+                              styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let web = tab.web
+        window.contentView = web
+        let profile = tab.profileID
+        var failure: (any Error)?
+        do {
+            try await LibraryFocusFixture.admitForeground(window)
+            try await compatibilityWait {
+                NativeFixtureMountAdmission.surfaceReady(web, in: window) && window.isKeyWindow && NSApp.isActive
+            }
+            server.pages["/banner"] = """
+                <title>Banner</title><body><main>Control</main>
+                <script>window.pressed=[]; document.addEventListener('click', e => {
+                  e.preventDefault(); pressed.push(e.target.innerText)
+                }, true)</script>
+                \(html)
+                """
+            try await load("/banner")
+            try await compatibilityWait {
+                guard web.window === window, window.isKeyWindow, SiteBoosts.document(for: self.tab)?.scriptRan == true else { return false }
+                return try await web.evaluateJavaScript("document.visibilityState") as? String == "visible"
+            }
+            try await check()
+        } catch { failure = error }
+        window.orderOut(nil)
+        window.contentView = nil
+        window.close()
+        UserDefaults.vane.removeObject(forKey: SitePolicy.key(profile))
+        UserDefaults.vane.removeObject(forKey: CookieBannerMode.key(profile))
+        do { try await loop.close() }
+        catch { if failure == nil { throw error }; XCTFail("Loop cleanup failed: \(error)") }
+        if let failure { throw failure }
+    }
+
+    func testCookieBannerLateFrenchRejectionAndNoSecondClick() async throws {
+        try await bannerPage("<div id='onetrust-banner-sdk'><button>Accept all</button></div>") {
+            try await compatibilityWait { SiteBoosts.document(for: self.tab)?.bannerResult == "review" }
+            CookieBannerMode.set(.reject, for: tab.profileID)
+            _ = try await tab.web.evaluateJavaScript("""
+                document.querySelector('#onetrust-banner-sdk').insertAdjacentHTML('beforeend',
+                    '<button id="onetrust-reject-all-handler">Tout refuser</button>')
+                """)
+            try await compatibilityWait { SiteBoosts.document(for: self.tab)?.bannerResult == "clicked" }
+            // Simulate BFCache re-entry. The new native document must receive
+            // the prior decision, not issue a second click on the still-live button.
+            let original = try XCTUnwrap(SiteBoosts.document(for: tab))
+            _ = try await tab.web.evaluateJavaScript("""
+                window.dispatchEvent(new PageTransitionEvent('pagehide', {persisted:true}));
+                window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted:true}));
+                """)
+            try await compatibilityWait {
+                guard let restored = SiteBoosts.document(for: self.tab) else { return false }
+                return restored !== original && restored.bannerResult == "clicked"
+            }
+            let clicks = try await tab.web.evaluateJavaScript("pressed") as? [String]
+            XCTAssertEqual(clicks, ["Tout refuser"])
+        }
+    }
+
+    func testCookieBannerRejectSkipsMisleadingLabelsFormsAndUnrelatedControls() async throws {
+        CookieBannerMode.set(.reject, for: tab.profileID)
+        try await bannerPage("""
+            <button id="cn-refuse-cookie">Reject all</button>
+            <div id="didomi-notice"><button id="didomi-notice-disagree-button">Accept all</button></div>
+            <div id="cookie-notice"><button id="cn-refuse-cookie" aria-label="Accept">Decline</button></div>
+            <div class="cky-consent-container"><form><button class="cky-btn-reject">Reject</button></form></div>
+            <div id="onetrust-banner-sdk"><button id="onetrust-reject-all-handler" disabled>Reject all</button></div>
+            <div id="CybotCookiebotDialog"><button id="CybotCookiebotDialogBodyButtonDecline">Only necessary cookies</button></div>
+            """) {
+            try await compatibilityWait { SiteBoosts.document(for: self.tab)?.bannerResult == "clicked" }
+            let clicks = try await tab.web.evaluateJavaScript("pressed") as? [String]
+            XCTAssertEqual(clicks, ["Only necessary cookies"])
+        }
+    }
+
+    func testCookieBannerHideAndLiveSiteException() async throws {
+        try await bannerPage("""
+            <aside id="cookie-notice" style="position:fixed;bottom:0;display:flex">This site uses cookies.</aside>
+            """) {
+            try await compatibilityWait { SiteBoosts.document(for: self.tab)?.bannerResult == "hidden" }
+            let origin = try XCTUnwrap(tab.currentURL.flatMap(SiteBoosts.origin))
+            var policy = SitePolicy()
+            policy.cookieBanners = CookieBannerMode.off
+            try await policy.save(origin, tab: tab)
+            try await compatibilityWait {
+                try await self.tab.web.evaluateJavaScript("document.querySelector('aside').style.display") as? String == "flex"
+            }
+            let clicks = try await tab.web.evaluateJavaScript("pressed") as? [String]
+            XCTAssertEqual(clicks, [])
+            try await SitePolicy().save(origin, tab: tab)
+            try await compatibilityWait { SiteBoosts.document(for: self.tab)?.bannerResult == "hidden" }
+            let control = try await tab.web.evaluateJavaScript("document.querySelector('main').innerText") as? String
+            XCTAssertEqual(control, "Control")
+        }
+    }
+
+    func testCookieBannerRestoresNoticeThatGainsChoices() async throws {
+        try await bannerPage("<aside id='cookie-banner' style='position:fixed;bottom:0'>We use cookies</aside>") {
+            try await compatibilityWait { SiteBoosts.document(for: self.tab)?.bannerResult == "hidden" }
+            _ = try await tab.web.evaluateJavaScript("""
+                document.querySelector('aside').insertAdjacentHTML('beforeend', '<a href="/choices">Privacy choices</a>')
+                """)
+            try await compatibilityWait { SiteBoosts.document(for: self.tab)?.bannerResult == "review" }
+            let visible = try await tab.web.evaluateJavaScript("document.querySelector('aside').offsetHeight > 0") as? Bool
+            XCTAssertEqual(visible, true)
+        }
+    }
+
+    func testCookieBannerDoesNotHideLockedOrModalPages() async throws {
+        try await bannerPage("""
+            <style>body {overflow:hidden}</style>
+            <aside role="dialog" aria-modal="true" id="cookie-notice" style="position:fixed;bottom:0">Cookies</aside>
+            """) {
+            try await compatibilityWait { SiteBoosts.document(for: self.tab)?.bannerResult == "review" }
+            let state = try await tab.web.evaluateJavaScript("""
+                [getComputedStyle(document.body).overflowY, getComputedStyle(document.querySelector('aside')).display]
+                """) as? [String]
+            XCTAssertEqual(state, ["hidden", "block"])
+        }
+    }
+
+    func testCookieBannerOpenShadowRootAndOriginOverride() async throws {
+        try await bannerPage("""
+            <div id="usercentrics-root"></div>
+            <script>
+            const root = document.getElementById('usercentrics-root').attachShadow({mode:'open'});
+            root.innerHTML = '<button data-testid="uc-deny-all-button">Alle ablehnen</button>';
+            root.addEventListener('click', () => document.title = 'Denied');
+            </script>
+            """) {
+            try await compatibilityWait { SiteBoosts.document(for: self.tab)?.bannerResult == "review" }
+            let origin = try XCTUnwrap(tab.currentURL.flatMap(SiteBoosts.origin))
+            var policy = SitePolicy()
+            policy.cookieBanners = .reject
+            try await policy.save(origin, tab: tab)
+            try await compatibilityWait { self.tab.web.title == "Denied" }
+            XCTAssertEqual(CookieBannerMode.setting(tab.profileID), .hide)
+        }
+    }
+
+    func testRequestCookieRuleBlocksOnlyWhileEnabled() async throws {
+        server.pages["/start"] = "<title>Start</title>"
+        server.responseHeaders["/start"] = ["Set-Cookie": "fixture=sample; Path=/"]
+        try await load("/start")
+        let origin = try XCTUnwrap(tab.currentURL.flatMap(SiteBoosts.origin))
+        defer {
+            UserDefaults.vane.removeObject(forKey: SitePolicy.key(tab.profileID))
+            SitePolicy.forget(tab.profileID)
+        }
+        for (index, blocked) in [false, true, false].enumerated() {
+            var policy = SitePolicy()
+            policy.blockCookies = blocked
+            try await policy.save(origin, tab: tab)
+            if blocked {
+                SitePolicy.forget(tab.profileID)
+                XCTAssertTrue(policy.inactive(for: tab.profileID))
+                await SitePolicy.prepare(profiles: [tab.profileID])
+                Blocker.reattachAll()
+                XCTAssertFalse(policy.inactive(for: tab.profileID))
+            }
+            let path = "/page-\(index)", resource = "/pixel-\(index)"
+            server.pages[path] = "<title>Test</title><img src='\(resource)'>"
+            server.pages[resource] = "image"
+            try await load(path)
+            try await compatibilityWait { self.server.requests.contains { $0.hasPrefix("GET \(resource) ") } }
+            let request = try XCTUnwrap(server.requests.first { $0.hasPrefix("GET \(resource) ") })
+            XCTAssertEqual(request.contains("fixture=sample"), !blocked)
+        }
+    }
+
+    func testWebsiteJavaScriptSettingAndReset() async throws {
+        server.pages["/policy"] = "<title>Static</title><script>document.title='Dynamic'</script>"
+        try await load("/policy")
+        let origin = try XCTUnwrap(tab.currentURL.flatMap(SiteBoosts.origin))
+        defer { UserDefaults.vane.removeObject(forKey: SitePolicy.key(tab.profileID)) }
+        XCTAssertEqual(tab.web.title, "Dynamic")
+        var policy = SitePolicy()
+        policy.javascript = false
+        try await policy.save(origin, tab: tab)
+        server.pages["/blocked"] = server.pages["/policy"]
+        try await load("/blocked")
+        XCTAssertEqual(tab.web.title, "Static")
+        try await SitePolicy().save(origin, tab: tab)
+        try await load("/policy")
+        XCTAssertEqual(tab.web.title, "Dynamic")
+    }
+
     func testPOSTReloadRequiresConsentInsteadOfRepeatingSubmission() async throws {
         server.pages["/form"] = "<title>Form</title><form method='post' action='/submit'><input name='value' value='once'></form>"
         try await load("/form")

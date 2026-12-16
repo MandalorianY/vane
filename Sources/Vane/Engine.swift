@@ -2568,6 +2568,11 @@ package struct TitleReveal: Equatable, Sendable {
                  preferences: WKWebpagePreferences,
                  decisionHandler: @escaping @MainActor (WKNavigationActionPolicy, WKWebpagePreferences) -> Void) {
         webView(w, decidePolicyFor: navigationAction) { [weak self] policy in
+            if policy == .allow, navigationAction.targetFrame?.isMainFrame == true, let self,
+               let origin = navigationAction.request.url.flatMap(SiteBoosts.origin),
+               !SitePolicy.read(origin, tab: self).javascript {
+                preferences.allowsContentJavaScript = false
+            }
             guard policy == .allow, navigationAction.targetFrame?.isMainFrame == true, let self,
                   let retry = ActAsChrome.apply(navigationAction, to: w, preferences: preferences, tab: self)
             else { decisionHandler(policy, preferences); return }

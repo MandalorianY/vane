@@ -249,6 +249,7 @@ extension SiteBoost {
         package let token: String
         package var pageToken: String?
         package var tokenCapture: (id: UUID, task: Task<String?, Never>)?
+        package var bannerResult = ""
         package var scriptRan = false
         package init(tab: Tab, origin: String, stamp: Double, token: String) { self.tab = tab; self.tabID = tab.id; self.origin = origin; self.stamp = stamp; self.token = token }
     }
@@ -305,8 +306,12 @@ extension SiteBoost {
     package static func apply(to tab: Tab, document: Document) {
         guard let web = tab.existingWeb else { return }
         let boost = value(origin: document.origin, tab: tab)
-        web.callAsyncJavaScript("if (window.__vaneBoost?.documentToken === token && location.origin === origin) window.__vaneBoost.apply(css, scale);",
-            arguments: ["token": document.token, "origin": document.origin, "css": boost.style, "scale": boost.enabled ? boost.textScale : 1],
+        let policy = SitePolicy.read(document.origin, tab: tab)
+        web.callAsyncJavaScript("if (window.__vaneBoost?.documentToken === token && location.origin === origin) window.__vaneBoost.apply(css, scale, pause, banners);",
+            arguments: ["token": document.token, "origin": document.origin, "css": boost.style,
+                        "pause": policy.pauseAutoplay,
+                        "banners": (policy.cookieBanners ?? CookieBannerMode.setting(tab.profileID)).rawValue,
+                        "scale": boost.enabled ? boost.textScale : 1],
             in: nil, in: SiteBoostScripts.world) { _ in }
     }
 

@@ -33,6 +33,11 @@ extension SiteBoosts {
                 let result = await runScript(document: doc)
                 if documents[doc.tabID] === doc, let tab = doc.tab { SiteBoostEditor.report(result, tab: tab) }
             }
+        case "cookieBanner":
+            guard let doc = documents[tab.id], doc.token == token, let status = body["status"] as? String,
+                  ["", "clicked", "hidden", "review"].contains(status) else { return }
+            doc.bannerResult = status
+            SiteChanges.shared.bump()
         case "pick":
             guard let doc = documents[tab.id], doc.token == token,
                   let selector = body["selector"] as? String, !selector.isEmpty,
@@ -188,6 +193,7 @@ extension SiteBoostScripts {
       const sizes = new Map();
       let sizeObserver = null, sizeFrame = null, textScale = 1, alive = true, applyQueued = false;
       const post = (kind, extra = {}) => window.webkit.messageHandlers.vaneBoost.postMessage({kind, stamp, origin, token, ...extra});
+      \#(cookieBanners)
       const selectable = el => el && el.parentElement && el.getRootNode() === document &&
         el !== document.body && document.body?.contains(el) && !el.hasAttribute('data-vane-zap');
       const selector = el => {
@@ -240,13 +246,54 @@ extension SiteBoostScripts {
         sizeObserver = new MutationObserver(queueSizes);
         sizeObserver.observe(document, {childList:true, subtree:true});
       };
-      const apply = (css, scale = 1) => {
+      let pauseUntilInput = false, interacted = false, unstick = false;
+      const interaction = event => { if (event.isTrusted) interacted = true; };
+      const pause = media => {
+        if (pauseUntilInput && !interacted && media instanceof HTMLMediaElement) media.pause();
+      };
+      window.addEventListener('keydown', interaction, true);
+      window.addEventListener('pointerdown', interaction, true);
+      document.addEventListener('play', event => pause(event.target), true);
+      const headerStyle = new CSSStyleSheet();
+      let headerFrame = null;
+      const headerObserver = new MutationObserver(() => {
+        if (!unstick || !alive || headerFrame !== null) return;
+        headerFrame = requestAnimationFrame(() => {
+          headerFrame = null;
+          if (unstick && alive) updateHeaders();
+        });
+      });
+      const updateHeaders = () => {
+        headerObserver.disconnect();
+        headerStyle.replaceSync('');
+        const sheets = document.adoptedStyleSheets.filter(sheet => sheet !== headerStyle);
+        if (unstick) {
+          const rules = [];
+          for (const el of document.querySelectorAll('header, nav, [role=banner], [style*="sticky"]')) {
+            if (!['sticky', 'fixed'].includes(getComputedStyle(el).position)) continue;
+            const path = selector(el);
+            if (path) rules.push(path + ' { position: static !important; top: auto !important; }');
+          }
+          headerStyle.replaceSync(rules.join(' '));
+          sheets.push(headerStyle);
+          headerObserver.observe(document, {subtree:true, childList:true,
+            attributes:true, attributeFilter:['class', 'role', 'style']});
+        }
+        document.adoptedStyleSheets = sheets;
+      };
+      document.addEventListener('DOMContentLoaded', () => { if (unstick) updateHeaders(); }, {once:true});
+      const apply = (css, scale = 1, pauseMedia = false, bannerMode) => {
+        banners.set(bannerMode);
+        pauseUntilInput = pauseMedia;
+        if (pauseMedia && !interacted) document.querySelectorAll('video,audio').forEach(pause);
         clearSizes();
         textScale = scale;
         // Constructed stylesheets work under style-src restrictions and leave site sheets intact.
         style.replaceSync(css);
         const others = document.adoptedStyleSheets.filter(sheet => sheet !== style);
         document.adoptedStyleSheets = css.trim() ? [...others, style] : others;
+        const headers = css.includes('/* Vane: unstick headers */');
+        if (headers || unstick) { unstick = headers; updateHeaders(); }
         watchSizes();
         // Native updates must also take effect in an occluded/background page.
         // A microtask keeps only the latest same-turn update without waiting for paint.
@@ -375,7 +422,10 @@ extension SiteBoostScripts {
       const api = window.__vaneBoost = {apply, selector, zap, post, zapping:false};
       Object.defineProperty(api, 'documentToken', {value:token});
       window.addEventListener('pagehide', () => {
-        alive = false; zapOff();
+        alive = false; banners.suspend(); zapOff();
+        headerObserver.disconnect();
+        if (headerFrame !== null) cancelAnimationFrame(headerFrame);
+        headerFrame = null;
         sizeObserver?.disconnect(); sizeObserver = null;
         if (sizeFrame !== null) cancelAnimationFrame(sizeFrame); sizeFrame = null;
       });
