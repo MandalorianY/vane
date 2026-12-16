@@ -2,10 +2,19 @@ import XCTest
 @testable import vane
 
 final class SpaceStripLayoutTests: XCTestCase {
-    func testToolbarCountsSpaceTabsNotSharedFavourites() {
-        XCTAssertEqual(ToolbarSpaceSize.label([]), "0 Tabs")
-        XCTAssertEqual(ToolbarSpaceSize.label([.favourite, .pinned]), "1 Tab")
-        XCTAssertEqual(ToolbarSpaceSize.label([.today, .today, .pinned, .favourite]), "3 Tabs")
+    func testCountsSpaceTabsNotSharedFavourites() {
+        XCTAssertEqual(SpaceTabCount([]).label, "0 Tabs")
+        XCTAssertEqual(SpaceTabCount([.favourite, .pinned]).label, "1 Tab")
+        XCTAssertEqual(SpaceTabCount([.today, .today, .pinned, .favourite]).label, "3 Tabs")
+    }
+
+    func testSpaceIdentityHasOneVisibleOwner() {
+        XCTAssertEqual(ToolbarSpacePlacement(leads: true, docked: true, peeking: false, library: false), .absent)
+        XCTAssertEqual(ToolbarSpacePlacement(leads: true, docked: false, peeking: false, library: false), .visible)
+        XCTAssertEqual(ToolbarSpacePlacement(leads: true, docked: false, peeking: true, library: false), .reserved)
+        // The Library replaces the tab list, even when the sidebar preference stays on.
+        XCTAssertEqual(ToolbarSpacePlacement(leads: true, docked: true, peeking: false, library: true), .visible)
+        XCTAssertEqual(ToolbarSpacePlacement(leads: false, docked: false, peeking: false, library: false), .absent)
     }
 
     @MainActor func testSpaceChipDoesNotCrowdOutTheAddress() {

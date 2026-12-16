@@ -1954,6 +1954,19 @@ enum ToolbarDensity: Equatable {
     }
 }
 
+/// The Space heading owns the name and count whenever the tab list is visible.
+/// A hover preview covers the toolbar without resizing the page: keep its slot
+/// so navigation and the address field do not move under the pointer.
+enum ToolbarSpacePlacement: Equatable {
+    case absent, reserved, visible
+
+    init(leads: Bool, docked: Bool, peeking: Bool, library: Bool) {
+        if !leads || (docked && !library) { self = .absent }
+        else if peeking && !library { self = .reserved }
+        else { self = .visible }
+    }
+}
+
 enum ToolbarSpaceSize: Equatable {
     case hidden, compact, named
 
@@ -1961,17 +1974,22 @@ enum ToolbarSpaceSize: Equatable {
         let room = width - (lights ? 120 : 0)
         self = room >= 960 ? .named : room >= 660 ? .compact : .hidden
     }
+}
+
+struct SpaceTabCount: Equatable {
+    let value: Int
+    var label: String { value == 1 ? "1 Tab" : "\(value) Tabs" }
 
     /// Favourites follow the profile, not the current Space.
-    static func label(_ kinds: some Sequence<TabKind>) -> String {
-        let count = kinds.reduce(0) { $0 + ($1 == .favourite ? 0 : 1) }
-        return count == 1 ? "1 Tab" : "\(count) Tabs"
+    init(_ kinds: some Sequence<TabKind>) {
+        value = kinds.reduce(0) { $0 + ($1 == .favourite ? 0 : 1) }
     }
 }
 
 private struct ToolbarSpaceMenu: View {
     @ChromeObserved var store: TabStore
     let size: ToolbarSpaceSize
+    let visible: Bool
     @ProfileChromeObserved private var profiles = ProfileManager.shared
     @Environment(\.accessibilityReduceMotion) private var reduced
 
@@ -1992,7 +2010,7 @@ private struct ToolbarSpaceMenu: View {
     var body: some View {
         let space = store.currentSpace
         let name = store.isPrivate ? "Private" : space?.name ?? "Spaces"
-        let count = ToolbarSpaceSize.label(store.tabs.lazy.map(\.kind))
+        let count = SpaceTabCount(store.tabs.lazy.map(\.kind)).label
         let label = HStack(spacing: 7) {
             SpaceIcon(store.isPrivate ? "lock.fill" : space?.icon ?? "cloud", filledCloud: true)
             if size == .named {
@@ -2021,6 +2039,11 @@ private struct ToolbarSpaceMenu: View {
         }
         .frame(height: MainToolbar.groupHeight)
         .chromeGlass(.capsule)
+        .opacity(visible ? 1 : 0)
+        .disabled(!visible)
+        .allowsHitTesting(visible)
+        .accessibilityHidden(!visible)
+        .onChange(of: visible) { if !visible && menu.isPresented { ChromeMenu.shared.dismiss() } }
         .accessibilityLabel(name + ", " + count)
         .help(store.isPrivate ? name + " · " + count : name + " · " + count + " — Switch Space")
     }
@@ -2057,13 +2080,16 @@ struct MainToolbarBar: View {
 
     var body: some View {
         let lights = leads && !store.sidebarShown && !store.libraryOpen
+        let placement = ToolbarSpacePlacement(leads: leads, docked: store.sidebarShown,
+                                              peeking: store.sidebarPeeking, library: store.libraryOpen)
         MainToolbarRow(spacing: Look.inset, fillsAddress: Look.mac) {
             HStack(spacing: Look.inset) {
                 if lights {
                     TopRow(showsNavigation: false).fixedSize().transition(.opacity)
                 }
-                if leads, spaceSize != .hidden {
-                    ToolbarSpaceMenu(store: store, size: spaceSize).transition(.opacity)
+                if placement != .absent, spaceSize != .hidden {
+                    ToolbarSpaceMenu(store: store, size: spaceSize, visible: placement == .visible)
+                        .transition(.opacity)
                 }
                 if density == .full {
                     NavButtons(tab: tab, spacing: Look.mac ? 0 : 6, reloads: !trimmed)
@@ -2514,9 +2540,8 @@ private struct PillBody: View {
             profileContent
         } else if plain {
             HStack(spacing: Look.pillGlyphGap) {
-                if address.isEmpty || site.insecure || !Look.mac {
-                    Image(systemName: address.isEmpty ? "magnifyingglass"
-                          : site.insecure ? "exclamationmark.triangle" : "link")
+                if address.isEmpty || site.insecure {
+                    Image(systemName: address.isEmpty ? "magnifyingglass" : "exclamationmark.triangle")
                 }
                 Text(address.isEmpty ? "Search or Enter URL…" : host)
                     .font(Look.text).lineLimit(1).truncationMode(.head)
@@ -4421,6 +4446,7 @@ struct TabDrop: DropDelegate {
 /// right-click target for everything a space can be: its icon, its name, its colour and the
 /// profile it belongs to.
 private struct SpaceRow: View {
+    @WindowSidebarWidth private var sidebarWidth
     @Environment(\.spaceChromeTheme) private var chromeTheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ObservedObject private var batterySaver = BatterySaver.shared
@@ -4438,6 +4464,7 @@ private struct SpaceRow: View {
     @FocusState private var optionsFocused: Bool
     private var reduced: Bool { reduceMotion || batterySaver.isActive }
     private func shown(_ space: Space) -> Bool { store.profileVisible && openedOn == space.id }
+    private var tabCount: SpaceTabCount { SpaceTabCount(store.tabs.lazy.map(\.kind)) }
 
     var body: some View {
         if let space = store.currentSpace {
@@ -4463,7 +4490,7 @@ private struct SpaceRow: View {
             row("eyeglasses", nil, store.profile.name)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Incognito")
-            .accessibilityValue(store.profile.name)
+            .accessibilityValue(tabCount.label)
             .accessibilityHint("A private window is in no space and keeps nothing.")
         } else {
             // An ordinary window pointing at a Space that is no longer there: deleted from
@@ -4477,6 +4504,7 @@ private struct SpaceRow: View {
 
     private func row(_ icon: String, _ space: Space?, _ name: String) -> some View {
         let highlighted = space.map { hovered || optionsFocused || ((icons || theme) && openedOn == $0.id) } ?? false
+        let count = tabCount
         return HStack(spacing: 0) {
             HStack(spacing: Look.rowSpacing) {
                 ZStack {
@@ -4501,6 +4529,17 @@ private struct SpaceRow: View {
                     .lineLimit(1)
                     .id(space?.id)
                 Spacer(minLength: 0)
+                if store.renamingSpace == nil {
+                    // Give the title priority over the unit in a narrow sidebar.
+                    Text(verbatim: sidebarWidth < Look.sidebarWidth ? String(count.value) : count.label)
+                        .help(count.label)
+                        .font(Look.caption.weight(.medium)).monospacedDigit()
+                        .foregroundStyle(Look.inkSecondary)
+                        .fixedSize()
+                        .contentTransition(.numericText())
+                        .animation(reduced ? nil : Look.quick, value: count)
+                        .accessibilityHidden(true)
+                }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .contentShape(.rect)
@@ -4518,7 +4557,7 @@ private struct SpaceRow: View {
             .accessibilityElement(children: .contain)
             .accessibilityAddTraits(space == nil ? [] : .isButton)
             .accessibilityLabel(space == nil ? name : "Space")
-            .accessibilityValue(space == nil ? name : "\(name), \(store.pinnedSectionCollapsed ? "collapsed" : "expanded")")
+            .accessibilityValue(space == nil ? count.label : "\(name), \(count.label), \(store.pinnedSectionCollapsed ? "collapsed" : "expanded")")
             .accessibilityHint(space == nil ? "" : "Click to collapse or expand pinned tabs, double-click to rename this Space.")
             .accessibilityAction {
                 if space != nil { store.togglePinnedSection() }
