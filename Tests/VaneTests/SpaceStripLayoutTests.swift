@@ -1,7 +1,80 @@
+import AppKit
+import SwiftUI
 import XCTest
 @testable import vane
 
 final class SpaceStripLayoutTests: XCTestCase {
+    func testCountsSpaceTabsNotSharedFavourites() {
+        XCTAssertEqual(SpaceTabCount([]).label, "0 Tabs")
+        XCTAssertEqual(SpaceTabCount([.favourite, .pinned]).label, "1 Tab")
+        XCTAssertEqual(SpaceTabCount([.today, .today, .pinned, .favourite]).label, "3 Tabs")
+    }
+
+    func testSpaceIdentityHasOneVisibleOwner() {
+        XCTAssertEqual(ToolbarSpacePlacement(leads: true, docked: true, peeking: false, library: false), .absent)
+        XCTAssertEqual(ToolbarSpacePlacement(leads: true, docked: false, peeking: false, library: false), .visible)
+        XCTAssertEqual(ToolbarSpacePlacement(leads: true, docked: false, peeking: true, library: false), .reserved)
+        // The Library replaces the tab list, even when the sidebar preference stays on.
+        XCTAssertEqual(ToolbarSpacePlacement(leads: true, docked: true, peeking: false, library: true), .visible)
+        XCTAssertEqual(ToolbarSpacePlacement(leads: false, docked: false, peeking: false, library: false), .absent)
+    }
+
+    @MainActor func testSpaceChipDoesNotCrowdOutTheAddress() {
+        let row = MainToolbarRow(spacing: 8)
+        let slot = row.addressSlot(width: 764, lead: 380, trail: 210)
+        XCTAssertEqual(slot.minX, 388)
+        XCTAssertEqual(slot.width, 140)
+        XCTAssertLessThanOrEqual(slot.maxX, 764 - 210 - 8)
+        let narrow = row.addressSlot(width: 450, lead: 210, trail: 180)
+        XCTAssertEqual(narrow.width, 44)
+        XCTAssertEqual(row.addressSlot(width: 1050, lead: 380, trail: 210).midX, 525)
+    }
+
+    func testToolbarMakesRoomForWindowControls() {
+        for lights in [true, false] {
+            let inset: CGFloat = lights ? 120 : 0
+            XCTAssertEqual(ToolbarSpaceSize(width: 459 + inset, lights: lights), .hidden)
+            XCTAssertEqual(ToolbarSpaceSize(width: 460 + inset, lights: lights), .icon)
+            XCTAssertEqual(ToolbarSpaceSize(width: 659 + inset, lights: lights), .icon)
+            XCTAssertEqual(ToolbarSpaceSize(width: 660 + inset, lights: lights), .counted)
+        }
+    }
+
+    @MainActor
+    func testHeadingKeepsNumericCountWhenSpaceNameDoesNotFit() throws {
+        for total in [0, 1, 10, 123] {
+            let count = SpaceTabCount(Array(repeating: TabKind.today, count: total))
+            for width in [70, 220] {
+                let text = SpaceHeadingText(name: "Personal", count: count)
+                    .frame(width: CGFloat(width), height: 32)
+                let pixels = NSBitmapImageRep(cgImage: try XCTUnwrap(ImageRenderer(content: text).cgImage))
+                func hasInk(_ columns: Range<Int>) -> Bool {
+                    columns.contains { x in
+                        (0..<pixels.pixelsHigh).contains { y in (pixels.colorAt(x: x, y: y)?.alphaComponent ?? 0) > 0.1 }
+                    }
+                }
+                XCTAssertTrue(hasInk(0..<30), "Missing leading text for \(total) tabs at \(width)pt")
+                XCTAssertEqual(hasInk(32..<width), width == 220, "Only digits should remain at compact widths")
+            }
+        }
+    }
+
+    @MainActor
+    func testTidyAndClearCollapseTogether() throws {
+        for (width, compact) in [(110, true), (250, false)] {
+            let row = SidebarTidySurface { iconsOnly in
+                SidebarTidyLabel(iconsOnly: iconsOnly)
+                if !iconsOnly { Text("|") }
+                SidebarClearLabel(iconsOnly: iconsOnly)
+                    .background(iconsOnly ? Color.red : Color.blue)
+            }.frame(width: CGFloat(width), height: 32)
+            let pixels = NSBitmapImageRep(cgImage: try XCTUnwrap(ImageRenderer(content: row).cgImage))
+            let x = width - Int(Look.rowInset) - 2
+            let color = try XCTUnwrap(pixels.colorAt(x: x, y: 16)?.usingColorSpace(.sRGB))
+            XCTAssertGreaterThan(compact ? color.redComponent : color.blueComponent, 0.8)
+        }
+    }
+
     func testIconScaleResizesIconsAndDotsOnly() {
         let base = SpaceStripLayout(count: 3, availableWidth: 200)
         let large = SpaceStripLayout(count: 3, availableWidth: 200, iconScale: 1.5)

@@ -1943,6 +1943,93 @@ private struct NavigationTarget: ViewModifier {
     var frame: CGRect = .zero
 }
 
+
+/// The Space heading owns the name and count whenever the tab list is visible.
+/// A hover preview covers the toolbar without resizing the page: keep its slot
+/// so navigation and the address field do not move under the pointer.
+enum ToolbarSpacePlacement: Equatable {
+    case absent, reserved, visible
+
+    init(leads: Bool, docked: Bool, peeking: Bool, library: Bool) {
+        if !leads || (docked && !library) { self = .absent }
+        else if peeking && !library { self = .reserved }
+        else { self = .visible }
+    }
+}
+
+enum ToolbarSpaceSize: Equatable {
+    case hidden, icon, counted
+
+    init(width: CGFloat, lights: Bool) {
+        let room = width - (lights ? 120 : 0)
+        self = room >= 660 ? .counted : room >= 460 ? .icon : .hidden
+    }
+}
+
+struct SpaceTabCount: Equatable {
+    let value: Int
+    var label: String { value == 1 ? "1 Tab" : "\(value) Tabs" }
+
+    /// Favourites follow the profile, not the current Space.
+    init(_ kinds: some Sequence<TabKind>) {
+        value = kinds.reduce(0) { $0 + ($1 == .favourite ? 0 : 1) }
+    }
+}
+
+private struct ToolbarSpaceMenu: View {
+    @ChromeObserved var store: TabStore
+    let size: ToolbarSpaceSize
+    let visible: Bool
+    @ProfileChromeObserved private var profiles = ProfileManager.shared
+    @Environment(\.accessibilityReduceMotion) private var reduced
+
+    var body: some View {
+        let space = store.currentSpace
+        let name = store.isPrivate ? "Private" : space?.name ?? "Spaces"
+        let count = SpaceTabCount(store.tabs.lazy.map(\.kind)).label
+        let label = HStack(spacing: 7) {
+            SpaceIcon(store.isPrivate ? "lock.fill" : space?.icon ?? "cloud", filledCloud: true)
+            if size == .counted {
+                Rectangle().fill(Look.ink(0.25)).frame(width: 1, height: 15)
+                Text(verbatim: count).monospacedDigit().contentTransition(.numericText())
+            }
+        }
+        .font(Look.text.weight(.medium))
+        .foregroundStyle(Look.inkPrimary)
+        .padding(.horizontal, 10).frame(height: 28)
+        .contentShape(Capsule())
+        .animation(reduced || Motion.reduced ? nil : Look.quick, value: count)
+
+        Group {
+            if store.isPrivate {
+                label.accessibilityElement(children: .ignore)
+            } else {
+                Menu {
+                    ForEach(store.strip) { item in
+                        Button {
+                            guard store.profileVisible, item.id != store.currentSpaceID else { return }
+                            store.selectSpace(item)
+                        } label: {
+                            Label { Text(verbatim: item.name) } icon: {
+                                if item.id == store.currentSpaceID { Image(systemName: "checkmark") }
+                                else { SpaceIcon(item.icon ?? "cloud") }
+                            }
+                        }
+                    }
+                } label: { label }
+                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+            }
+        }
+        .chromeGlass(.capsule)
+        .opacity(visible ? 1 : 0)
+        .disabled(!visible)
+        .allowsHitTesting(visible)
+        .accessibilityHidden(!visible)
+        .accessibilityLabel(name + ", " + count)
+        .help(store.isPrivate ? name + " · " + count : name + " · " + count + " — Switch Space")
+    }
+}
+
 /// The strip itself: the sidebar's own buttons, then the host centred as plain text, and
 /// the pill's page actions at the trailing edge. With the sidebar away the strip in the
 /// window's top-leading corner leads with the lights and the sidebar toggle, the sidebar's
@@ -1969,12 +2056,19 @@ struct MainToolbarBar: View {
     /// that names none, which leaves the card's ground.
     @State private var theme: NSColor?
     @State private var toolsFit = false
+    @State private var spaceSize = ToolbarSpaceSize.hidden
 
     var body: some View {
+        let placement = ToolbarSpacePlacement(leads: leads, docked: store.sidebarShown,
+                                              peeking: store.sidebarPeeking, library: store.libraryOpen)
         MainToolbarRow(spacing: Look.inset) {
             HStack(spacing: Look.inset) {
                 if leads && !store.sidebarShown && !store.libraryOpen {
                     TopRow(showsNavigation: false).fixedSize().transition(.opacity)
+                }
+                if placement != .absent, spaceSize != .hidden {
+                    ToolbarSpaceMenu(store: store, size: spaceSize, visible: placement == .visible)
+                        .transition(.opacity)
                 }
                 NavButtons(tab: tab, reloads: !trimmed)
                     .chromeGlass(.capsule)
@@ -1992,6 +2086,10 @@ struct MainToolbarBar: View {
         .frame(height: MainToolbar.height)
         .environment(\.toolbarPinsFit, toolsFit)
         .onGeometryChange(for: Bool.self) { $0.size.width >= 720 } action: { toolsFit = $0 }
+        .onGeometryChange(for: ToolbarSpaceSize.self) { [lights = leads && !store.sidebarShown && !store.libraryOpen] in
+            ToolbarSpaceSize(width: $0.size.width, lights: lights)
+        } action: { spaceSize = $0 }
+        .animation(reduceMotion || Motion.reduced ? nil : Look.quick, value: spaceSize)
         // Controls come and go with a fade, never a cut: on hover and as focus moves.
         .animation(reduceMotion || Motion.reduced ? nil : Look.quick, value: trimmed)
         .onHover { hovering = $0 }
@@ -2121,11 +2219,19 @@ private struct PaneStripDrag: ViewModifier {
     }
 }
 
-/// Leading group, centred host, trailing group. The host gets only the room between the
-/// wider side and its mirror, so it stays centred and truncates rather than running under
-/// a button. ponytail: a narrow window can still squeeze the host to nothing.
+/// Keep the address centred until that would squeeze it below a readable width.
+/// Then move it just enough to use the gap between the actual controls.
 struct MainToolbarRow: Layout {
     var spacing: CGFloat
+
+    func addressSlot(width: CGFloat, lead: CGFloat, trail: CGFloat) -> CGRect {
+        let start = lead + spacing
+        let end = width - trail - spacing
+        let centred = width - 2 * (max(lead, trail) + spacing)
+        let room = min(max(0, end - start), max(140, centred))
+        let x = max(start, min((width - room) / 2, end - room))
+        return CGRect(x: x, y: 0, width: room, height: 0)
+    }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         CGSize(width: proposal.width ?? 0,
@@ -2137,10 +2243,10 @@ struct MainToolbarRow: Layout {
         let lead = first.sizeThatFits(.unspecified).width, trail = last.sizeThatFits(.unspecified).width
         first.place(at: CGPoint(x: bounds.minX, y: bounds.midY), anchor: .leading, proposal: .unspecified)
         last.place(at: CGPoint(x: bounds.maxX, y: bounds.midY), anchor: .trailing, proposal: .unspecified)
-        let room = max(0, bounds.width - 2 * (max(lead, trail) + spacing))
+        let slot = addressSlot(width: bounds.width, lead: lead, trail: trail)
         for middle in subviews.dropFirst().dropLast() {
-            middle.place(at: CGPoint(x: bounds.midX, y: bounds.midY), anchor: .center,
-                         proposal: ProposedViewSize(width: room, height: bounds.height))
+            middle.place(at: CGPoint(x: bounds.minX + slot.midX, y: bounds.midY), anchor: .center,
+                         proposal: ProposedViewSize(width: slot.width, height: bounds.height))
         }
     }
 }
@@ -2358,8 +2464,9 @@ private struct PillBody: View {
             profileContent
         } else if plain {
             HStack(spacing: Look.pillGlyphGap) {
-                Image(systemName: address.isEmpty ? "magnifyingglass"
-                      : site.insecure ? "exclamationmark.triangle" : "link")
+                if address.isEmpty || site.insecure {
+                    Image(systemName: address.isEmpty ? "magnifyingglass" : "exclamationmark.triangle")
+                }
                 Text(address.isEmpty ? "Search or Enter URL…" : host)
                     .font(Look.text).lineLimit(1).truncationMode(.head)
             }
@@ -4092,6 +4199,7 @@ private struct SpaceRow: View {
     @FocusState private var optionsFocused: Bool
     private var reduced: Bool { reduceMotion || batterySaver.isActive }
     private func shown(_ space: Space) -> Bool { store.profileVisible && openedOn == space.id }
+    private var tabCount: SpaceTabCount { SpaceTabCount(store.tabs.lazy.map(\.kind)) }
 
     var body: some View {
         if let space = store.currentSpace {
@@ -4117,7 +4225,7 @@ private struct SpaceRow: View {
             row("eyeglasses", nil, store.profile.name)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Incognito")
-            .accessibilityValue(store.profile.name)
+            .accessibilityValue(tabCount.label)
             .accessibilityHint("A private window is in no space and keeps nothing.")
         } else {
             // An ordinary window pointing at a Space that is no longer there: deleted from
@@ -4131,6 +4239,7 @@ private struct SpaceRow: View {
 
     private func row(_ icon: String, _ space: Space?, _ name: String) -> some View {
         let highlighted = space.map { hovered || optionsFocused || ((icons || theme) && openedOn == $0.id) } ?? false
+        let count = tabCount
         return HStack(spacing: 0) {
             HStack(spacing: Look.rowSpacing) {
                 ZStack {
@@ -4151,10 +4260,9 @@ private struct SpaceRow: View {
                 .accessibilityHidden(true)
                 // Its own identity per Space: a rename in progress ends with its Space,
                 // uncommitted, as it did when the whole row was rebuilt.
-                SpaceName(store: store, space: space, fallback: name)
+                SpaceName(store: store, space: space, fallback: name, count: count)
                     .lineLimit(1)
                     .id(space?.id)
-                Spacer(minLength: 0)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .contentShape(.rect)
@@ -4171,8 +4279,9 @@ private struct SpaceRow: View {
             }
             .accessibilityElement(children: .contain)
             .accessibilityAddTraits(space == nil ? [] : .isButton)
+            .help(name + " · " + count.label)
             .accessibilityLabel(space == nil ? name : "Space")
-            .accessibilityValue(space == nil ? name : "\(name), \(store.pinnedSectionCollapsed ? "collapsed" : "expanded")")
+            .accessibilityValue(space == nil ? count.label : "\(name), \(count.label), \(store.pinnedSectionCollapsed ? "collapsed" : "expanded")")
             .accessibilityHint(space == nil ? "" : "Click to collapse or expand pinned tabs, double-click to rename this Space.")
             .accessibilityAction {
                 if space != nil { store.togglePinnedSection() }
@@ -5700,12 +5809,18 @@ struct NativeSidebarPublicEnvironment: ViewModifier {
 
 /// Common divider geometry and control styling for the live list and incoming preview.
 struct SidebarTidySurface<Actions: View>: View {
-    @ViewBuilder let actions: () -> Actions
+    @ViewBuilder let actions: (_ iconsOnly: Bool) -> Actions
 
     var body: some View {
-        HStack(spacing: 6) {
-            Hairline()
-            actions()
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 6) {
+                Hairline().frame(minWidth: 18)
+                actions(false)
+            }
+            HStack(spacing: 6) {
+                Hairline()
+                actions(true)
+            }
         }
         .buttonStyle(TactileButtonStyle())
         .font(Look.sectionCaption)
@@ -5738,14 +5853,14 @@ private struct TidyRow: View {
         let offering = TidyTabs.offersClear(today: today, hovering: hovering || sidebarPointer?.inside == true)
         let tidy = TidyTabs.control(today: today, threshold: TidyTabs.threshold, enabled: TidyTabs.enabled,
                                     running: progress.isRunning(store))
-        SidebarTidySurface {
+        SidebarTidySurface { iconsOnly in
             switch tidy {
             case .hidden:
                 EmptyView()
             case .tidy:
                 // The menu item owns the tidy's cancellation and its "undo" bookkeeping —
                 // this is the same closure, not a second copy of it.
-                Button { Keybindings.actions[.tidyTabs]?() } label: { SidebarTidyLabel() }
+                Button { Keybindings.actions[.tidyTabs]?() } label: { SidebarTidyLabel(iconsOnly: iconsOnly) }
                     .nativeSidebarKeyboardControl()
                     .vaneTooltip("Tidy Tabs", hint: "Group tabs into folders", shortcut: Keybindings.binding(for: .tidyTabs).display)
                     .accessibilityLabel("Tidy Tabs")
@@ -5763,8 +5878,8 @@ private struct TidyRow: View {
                     .accessibilityLabel("Tidying tabs")
             }
             if offering {
-                if tidy != .hidden { Text("|").foregroundStyle(Look.inkQuiet) }
-                Button { clear() } label: { SidebarClearLabel() }
+                if !iconsOnly && tidy != .hidden { Text("|").foregroundStyle(Look.inkQuiet) }
+                Button { clear() } label: { SidebarClearLabel(iconsOnly: iconsOnly) }
                     .nativeSidebarKeyboardControl()
                     .vaneTooltip("Clear Today", hint: "Move today’s tabs to the Archive", shortcut: Keybindings.binding(for: .clearTabs).display)
                     .accessibilityLabel("Clear Tabs")
