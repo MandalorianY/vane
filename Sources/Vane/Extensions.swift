@@ -772,10 +772,14 @@ import VaneCore
         package weak var owner: NSWindow?
         package weak var button: NSView?
         package let rect: CGRect
+        let sidebar: CGRect?
         init?(_ view: NSView, owner: NSWindow?) {
             guard let source = view.window, !view.bounds.isEmpty else { return nil }
             self.owner = owner ?? source
             self.button = view
+            sidebar = (view as? AnchorView)?.sidebarWidth.map {
+                CGRect(x: source.frame.minX, y: source.frame.minY, width: $0, height: source.frame.height)
+            }
             rect = source.convertToScreen(view.convert(view.bounds, to: nil))
         }
     }
@@ -1452,14 +1456,21 @@ package struct ActionIcon: View {
     fileprivate func adopt(_ view: NSView) { self.view = view }
 }
 
+extension EnvironmentValues {
+    @Entry var extensionSidebarWidth: CGFloat? = nil
+}
+
 private struct ActionAnchorView: NSViewRepresentable {
+    @Environment(\.extensionSidebarWidth) private var sidebarWidth
     let holder: ActionAnchor
     func makeNSView(context: Context) -> NSView {
         let view = AnchorView()
         holder.adopt(view)
         return view
     }
-    func updateNSView(_ view: NSView, context: Context) {}
+    func updateNSView(_ view: NSView, context: Context) {
+        (view as? AnchorView)?.sidebarWidth = sidebarWidth
+    }
 }
 
 /// Nothing but a rectangle for a popover to point at. It must be invisible to the mouse:
@@ -1468,6 +1479,7 @@ private struct ActionAnchorView: NSViewRepresentable {
 /// wrapped around the button fire instead. Measured: with this returning `self`, clicking a
 /// pinned glyph opened the pill's search bar rather than the extension.
 private final class AnchorView: NSView {
+    var sidebarWidth: CGFloat?
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 }
 

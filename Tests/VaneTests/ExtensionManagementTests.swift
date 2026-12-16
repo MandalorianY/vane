@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import WebKit
 import XCTest
 @testable import vane
@@ -333,6 +334,26 @@ import XCTest
         let identities = UserDefaults.vane.dictionary(forKey: ProfileManager.defaultsKey(ExtensionHost.identifiersKey, profile)) as? [String: String]
         XCTAssertEqual(identities?.count, 2, "Each concurrently loaded context must keep its storage identity")
         for pair in host.loaded { XCTAssertEqual(identities?[pair.path]?.lowercased(), pair.context.uniqueIdentifier) }
+    }
+
+    func testSidebarReservesARowOnlyWhilePinned() async throws {
+        let (host, context) = try await install()
+        let store = TabStore(isPrivate: false, profileID: profile, session: [])
+        store.sharingReady = false
+        defer {
+            store.dropStashes()
+            SharedTabs.release(store.tabs)
+            Store.forget(store.profileID)
+        }
+        func height() -> CGFloat {
+            NSHostingView(rootView: SidebarPageActions(store: store)
+                .frame(width: SidebarWidth.minimum - 2 * Look.inset)).fittingSize.height
+        }
+        let baseline = height()
+        host.togglePin(context)
+        XCTAssertGreaterThanOrEqual(height() - baseline, MainToolbar.groupHeight)
+        host.togglePin(context)
+        XCTAssertEqual(height(), baseline)
     }
 
     func testPinningAnotherExtensionPreservesInactivePins() async throws {

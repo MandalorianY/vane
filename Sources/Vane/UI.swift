@@ -1387,6 +1387,97 @@ private struct LoadingPillLayers: NSViewRepresentable {
 
 // MARK: - Sidebar
 
+package enum SidebarToolPreferences {
+    package static let toolsKey = "sidebarShowsPageTools"
+    package static let pinsKey = "sidebarPinLayout"
+    package static let popupKey = "sidebarPopupsBeside"
+
+    package enum Pins: String {
+        case automatic, separate, menu
+    }
+}
+
+/// Keep tab and URL observation local: the tab list need not redraw on navigation.
+struct SidebarPageActions: View {
+    @ChromeObserved var store: TabStore
+    @ObservedObject private var changes = SiteChanges.shared
+    @Environment(\.accessibilityReduceMotion) private var reduced
+
+    @WindowSidebarWidth private var width
+
+    @ScreenPref(SidebarToolPreferences.pinsKey) private var layoutName = SidebarToolPreferences.Pins.automatic.rawValue
+    @ScreenPref(SidebarToolPreferences.popupKey) private var beside = true
+
+    static func inlineWidth(pins: Int, width: CGFloat, target: CGFloat,
+                            layout: SidebarToolPreferences.Pins = .automatic) -> CGFloat {
+        guard layout == .automatic, pins > 0 else { return 0 }
+        let needed = CGFloat(pins) * target + Look.inset
+        return width - needed >= SidebarWidth.minimum ? needed : 0
+    }
+
+    var body: some View {
+        let host = ExtensionHost.host(for: store.profileID)
+        let mode = SidebarToolPreferences.Pins(rawValue: layoutName) ?? .automatic
+        let pins = mode == .menu ? [] : host.pinned(private: store.isPrivate)
+        let quiet = reduced || Motion.reduced
+        let reserved = Self.inlineWidth(pins: pins.count, width: width, target: MainToolbar.groupHeight, layout: mode)
+        let layout = reserved > 0 ? AnyLayout(HStackLayout(spacing: Look.inset))
+            : AnyLayout(VStackLayout(alignment: .leading, spacing: Look.inset))
+        layout {
+            if let tab = store.active {
+                SidebarPageTools(store: store, tab: tab, width: width - reserved).id(tab.id)
+            }
+            if !pins.isEmpty {
+                HStack(spacing: 0) {
+                    ForEach(pins, id: \.uniqueIdentifier) { context in
+                        ExtensionGlyph(host: host, tab: store.active, context: context,
+                                       reduced: quiet, target: MainToolbar.groupHeight)
+                    }
+                }
+                .fixedSize()
+                .chromeGlass(.capsule)
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel("Pinned Extensions")
+                .transition(.opacity)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .environment(\.extensionSidebarWidth, beside ? width : nil)
+        .animation(quiet ? nil : Look.quick, value: mode)
+        .animation(quiet ? nil : Look.quick, value: pins.map(\.uniqueIdentifier))
+    }
+}
+
+private struct SidebarPageTools: View {
+    let store: TabStore
+    @ObservedObject var tab: Tab
+    let width: CGFloat
+
+    var body: some View {
+        // A non-web tab must not move every tab row under the pointer.
+        HStack(spacing: 0) {
+            if let url = tab.currentURL, SiteBoosts.origin(url) != nil {
+                ToolbarPageMenu(store: store, tab: tab, url: url)
+                    .tint(MacSurface.controlInk)
+            } else {
+                Image(systemName: "rectangle.bottomthird.inset.filled")
+                    .frame(width: 28, height: 28).opacity(0.35).accessibilityHidden(true)
+            }
+            Spacer(minLength: 0)
+            QuickSiteTools(tab: tab, visible: store.profileVisible && store.palette == nil,
+                           sidebarWidth: width)
+            Spacer(minLength: 0)
+            ToolbarExtensions(store: store, tab: tab)
+        }
+        .font(Look.headerIcon)
+        .foregroundStyle(MacSurface.controlInk)
+        .buttonStyle(.plain)
+        .frame(height: MainToolbar.groupHeight)
+        .padding(.horizontal, Look.mac ? 4 : 0)
+        .chromeGlass(.capsule)
+    }
+}
+
 private struct Sidebar: View {
     // Not `@ChromeObserved`: see `StoreSlice`.
     @SliceObserved<SidebarChromeSlice> var store: TabStore
@@ -1398,6 +1489,8 @@ private struct Sidebar: View {
     /// Only View › Show Toolbar takes the pill. A split's strips take back and forward, but
     /// Arc keeps the sidebar's address pill for the pane you are in.
     private var pillAway: Bool { showsToolbar && !store.isLittle }
+    @ScreenPref(SidebarToolPreferences.toolsKey) private var pageTools = true
+    private var showsPageActions: Bool { pageTools && !toolbar && !store.isLittle && store.sidebarShown && !store.creatingSpace }
     @StateObject private var dropMarker = SidebarDropMarker()
     @StateObject private var downloadsHover = DownloadsHover()
     @State private var feedbackScope = FeedbackOcclusionScope()
@@ -1447,7 +1540,8 @@ private struct Sidebar: View {
             // View › Show Toolbar takes the pill and buttons up to its own row, as Arc does.
             if !pillAway {
                 // AppKit's, so a tab or Space change does not re-evaluate it (see `NativeAddressPill`).
-                NativeAddressPill(store: store, pointer: pointer, dragPreview: dragPreview)
+                NativeAddressPill(store: store, pointer: pointer, dragPreview: dragPreview,
+                                  showsPins: !showsPageActions)
                     // Arc's "drag a tab to the top of the sidebar" to make it a favourite: the
                     // pill is the top of the sidebar, and it is what the empty grid was dropped on.
                     .onDrop(of: [.plainText, .url],
@@ -1455,6 +1549,10 @@ private struct Sidebar: View {
                                               axis: .horizontal, extent: 0, marker: dropMarker, side: .constant(nil),
                                               favouritePreview: dragPreview))
                     .modifier(MacCreateBeside(store: store, headerHasRoom: !toolbar))
+                    .transition(.opacity)
+            }
+            if showsPageActions {
+                SidebarPageActions(store: store)
                     .transition(.opacity)
             }
             ZStack {
@@ -1676,7 +1774,7 @@ private struct TopRowContent: View {
     @State private var fullScreen = false
 
     var body: some View {
-        HStack(spacing: layout.headerSpacing) {
+        HStack(spacing: Look.mac && showsNavigation && !layout.plusInHeader ? 0 : layout.headerSpacing) {
             if !fullScreen { Spacer().frame(width: Look.trafficLights) }
             if Look.mac, showsNavigation, layout.plusInHeader, !store.isPrivate {
                 // Room for Create: the window's own controls (toggle, +) in one capsule by
@@ -1701,6 +1799,7 @@ private struct TopRowContent: View {
                 HStack(spacing: 0) {
                     if !layout.usesOverflow { toggle }
                     ActiveNavButtons(spacing: 0, showsSidebarToggle: layout.usesOverflow)
+                        .environment(\.navigationButtonWidth, layout.macNavigationWidth)
                 }
                 .padding(.horizontal, Look.macCapsuleInset)
                 .chromeGlass(.capsule)
@@ -1874,9 +1973,14 @@ private struct NavGlyphs: View {
     }
 }
 
+private extension EnvironmentValues {
+    @Entry var navigationButtonWidth: CGFloat? = nil
+}
+
 /// The target participates in layout, so Reload's hover edge ends on the address
 /// pill's trailing edge. Equal slots also keep Stop from moving its neighbours.
 private struct NavigationTarget: ViewModifier {
+    @Environment(\.navigationButtonWidth) private var buttonWidth
     @Environment(\.spaceChromeTheme) private var chromeTheme
     @Environment(\.isEnabled) private var enabled
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -1885,7 +1989,7 @@ private struct NavigationTarget: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .frame(width: Look.headerControl, height: Look.headerControl)
+            .frame(width: buttonWidth ?? Look.headerControl, height: Look.headerControl)
             .background(enabled && hovering ? chromeTheme.hovered : .clear,
                         in: ChromeGlassHoverShape(round: Look.mac))
             .contentShape(.rect)

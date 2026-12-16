@@ -4,6 +4,42 @@ import XCTest
 @testable import vane
 
 final class SpaceStripLayoutTests: XCTestCase {
+    @MainActor func testSidebarPinsWrapOnlyWhenNeeded() {
+        for mode in [SidebarToolPreferences.Pins.separate, .menu] {
+            XCTAssertEqual(SidebarPageActions.inlineWidth(pins: 1, width: 300, target: 32, layout: mode), 0)
+        }
+        XCTAssertEqual(SidebarPageActions.inlineWidth(pins: 0, width: 228, target: 32), 0)
+        XCTAssertEqual(SidebarPageActions.inlineWidth(pins: 1, width: 228, target: 32), 40)
+        XCTAssertEqual(SidebarPageActions.inlineWidth(pins: 1, width: 164, target: 32), 0)
+        XCTAssertEqual(SidebarPageActions.inlineWidth(pins: 3, width: 228, target: 32), 0)
+        XCTAssertEqual(SidebarPageActions.inlineWidth(pins: 3, width: 300, target: 32), 104)
+    }
+
+    @MainActor func testMacNavigationClearsTrafficLightsAtMinimumWidth() {
+        for width in stride(from: SidebarWidth.minimum, through: Look.sidebarWidth, by: 1) {
+            let layout = SidebarChromeLayout(width: width)
+            XCTAssertGreaterThanOrEqual(layout.macNavigationWidth, Look.control)
+            XCTAssertLessThanOrEqual(layout.macNavigationWidth * 3 + Look.trafficLights
+                + 2 * (Look.inset + Look.macCapsuleInset), width)
+        }
+        XCTAssertEqual(SidebarChromeLayout(width: SidebarWidth.minimum, fullScreen: true).macNavigationWidth,
+                       Look.macHeaderControl)
+    }
+
+    @MainActor func testSidebarPageToolsFitWithoutShrinkingToolbarButtons() {
+        for mac in [true, false] {
+            let normal = QuickSiteTools.buttonWidth(sidebarWidth: nil, mac: mac)
+            XCTAssertEqual(normal, mac ? 32 : 30)
+            XCTAssertEqual(QuickSiteTools.buttonSpacing(sidebarWidth: nil, mac: mac), 0)
+            let gap = QuickSiteTools.buttonSpacing(sidebarWidth: Look.sidebarWidth, mac: mac)
+            XCTAssertEqual(4 * gap + 3 * normal + 68 + 2 * Look.inset, Look.sidebarWidth)
+            XCTAssertEqual(QuickSiteTools.buttonWidth(sidebarWidth: Look.sidebarWidth, mac: mac), normal)
+            let compact = QuickSiteTools.buttonWidth(sidebarWidth: SidebarWidth.minimum, mac: mac)
+            XCTAssertGreaterThanOrEqual(compact, 24)
+            XCTAssertLessThanOrEqual(compact * 3 + 68 + 2 * Look.inset, SidebarWidth.minimum)
+        }
+    }
+
     func testCountsSpaceTabsNotSharedFavourites() {
         XCTAssertEqual(SpaceTabCount([]).label, "0 Tabs")
         XCTAssertEqual(SpaceTabCount([.favourite, .pinned]).label, "1 Tab")

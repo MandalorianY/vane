@@ -16,6 +16,7 @@ struct NativeAddressPill: NSViewRepresentable {
     let store: TabStore
     let pointer: SidebarPointer
     let dragPreview: SidebarDragPreview?
+    var showsPins = true
     @Environment(\.spaceChromeTheme) private var theme
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.windowDragGroundInSidebar) private var inSidebar
@@ -27,7 +28,7 @@ struct NativeAddressPill: NSViewRepresentable {
     func updateNSView(_ view: NativeAddressPillView, context: Context) {
         view.configure(store: store, pointer: pointer, dragPreview: dragPreview,
                        environment: .init(theme: theme, colorScheme: colorScheme, inSidebar: inSidebar,
-                                          enabled: enabled),
+                                          enabled: enabled, showsPins: showsPins),
                        available: available)
     }
 
@@ -45,6 +46,7 @@ struct NativePillEnvironment: Equatable {
     var colorScheme = ColorScheme.dark
     var inSidebar = false
     var enabled = true
+    var showsPins = true
 }
 
 /// Site Controls' popover, shared by the hover glyph and the narrow pill's menu.
@@ -606,7 +608,7 @@ struct NativePillContent: View {
             .buttonStyle(TactileButtonStyle())
             .font(Look.pillGlyph)
             .foregroundStyle(Look.inkSecondary)
-            .padding(.horizontal, Look.pillInset)
+            .padding(.horizontal, inputs.compact && Look.mac ? Look.inset : Look.pillInset)
             .frame(height: Look.pillHeight)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background {
@@ -637,7 +639,7 @@ struct NativePillContent: View {
 
     @ViewBuilder private var content: some View {
         if inputs.compact {
-            HStack(spacing: Look.pillGlyphGap) {
+            HStack(spacing: Look.mac ? Look.pillGlyphGap / 2 : Look.pillGlyphGap) {
                 if inputs.address.isEmpty {
                     Image(systemName: "magnifyingglass").accessibilityHidden(true)
                     Text("Search").font(Look.heading).lineLimit(1).accessibilityHidden(true)
@@ -706,7 +708,9 @@ struct NativePillGlyphs: View {
         Group {
             if let store, inputs.full {
                 HStack(spacing: Look.pillGlyphGap) {
-                    PinnedExtensions(store: store, tab: inputs.tab, revealed: inputs.revealed, reduced: reduced)
+                    if inputs.environment.showsPins {
+                        PinnedExtensions(store: store, tab: inputs.tab, revealed: inputs.revealed, reduced: reduced)
+                    }
                     if !inputs.address.isEmpty, let tab = inputs.tab, tab.easelID == nil {
                         PillHoverGlyphs(tab: tab, site: inputs.site, showingSiteControls: $siteControls.shown,
                                         copied: inputs.copied, profileVisible: inputs.profileVisible,
