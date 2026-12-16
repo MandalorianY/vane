@@ -5,6 +5,9 @@ import XCTest
 
 final class SpaceStripLayoutTests: XCTestCase {
     @MainActor func testSidebarPinsWrapOnlyWhenNeeded() {
+        for mode in [SidebarToolPreferences.Pins.separate, .menu] {
+            XCTAssertEqual(SidebarPageActions.inlineWidth(pins: 1, width: 300, target: 32, layout: mode), 0)
+        }
         XCTAssertEqual(SidebarPageActions.inlineWidth(pins: 0, width: 228, target: 32), 0)
         XCTAssertEqual(SidebarPageActions.inlineWidth(pins: 1, width: 228, target: 32), 40)
         XCTAssertEqual(SidebarPageActions.inlineWidth(pins: 1, width: 164, target: 32), 0)

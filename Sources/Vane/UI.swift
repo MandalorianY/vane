@@ -1387,6 +1387,16 @@ private struct LoadingPillLayers: NSViewRepresentable {
 
 // MARK: - Sidebar
 
+package enum SidebarToolPreferences {
+    package static let toolsKey = "sidebarShowsPageTools"
+    package static let pinsKey = "sidebarPinLayout"
+    package static let popupKey = "sidebarPopupsBeside"
+
+    package enum Pins: String {
+        case automatic, separate, menu
+    }
+}
+
 /// Keep tab and URL observation local: the tab list need not redraw on navigation.
 struct SidebarPageActions: View {
     @ChromeObserved var store: TabStore
@@ -1395,17 +1405,22 @@ struct SidebarPageActions: View {
 
     @WindowSidebarWidth private var width
 
-    static func inlineWidth(pins: Int, width: CGFloat, target: CGFloat) -> CGFloat {
-        guard pins > 0 else { return 0 }
+    @ScreenPref(SidebarToolPreferences.pinsKey) private var layoutName = SidebarToolPreferences.Pins.automatic.rawValue
+    @ScreenPref(SidebarToolPreferences.popupKey) private var beside = true
+
+    static func inlineWidth(pins: Int, width: CGFloat, target: CGFloat,
+                            layout: SidebarToolPreferences.Pins = .automatic) -> CGFloat {
+        guard layout == .automatic, pins > 0 else { return 0 }
         let needed = CGFloat(pins) * target + Look.inset
         return width - needed >= SidebarWidth.minimum ? needed : 0
     }
 
     var body: some View {
         let host = ExtensionHost.host(for: store.profileID)
-        let pins = host.pinned(private: store.isPrivate)
+        let mode = SidebarToolPreferences.Pins(rawValue: layoutName) ?? .automatic
+        let pins = mode == .menu ? [] : host.pinned(private: store.isPrivate)
         let quiet = reduced || Motion.reduced
-        let reserved = Self.inlineWidth(pins: pins.count, width: width, target: MainToolbar.groupHeight)
+        let reserved = Self.inlineWidth(pins: pins.count, width: width, target: MainToolbar.groupHeight, layout: mode)
         let layout = reserved > 0 ? AnyLayout(HStackLayout(spacing: Look.inset))
             : AnyLayout(VStackLayout(alignment: .leading, spacing: Look.inset))
         layout {
@@ -1427,7 +1442,8 @@ struct SidebarPageActions: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .environment(\.extensionSidebarWidth, width)
+        .environment(\.extensionSidebarWidth, beside ? width : nil)
+        .animation(quiet ? nil : Look.quick, value: mode)
         .animation(quiet ? nil : Look.quick, value: pins.map(\.uniqueIdentifier))
     }
 }
@@ -1473,7 +1489,8 @@ private struct Sidebar: View {
     /// Only View › Show Toolbar takes the pill. A split's strips take back and forward, but
     /// Arc keeps the sidebar's address pill for the pane you are in.
     private var pillAway: Bool { showsToolbar && !store.isLittle }
-    private var showsPageActions: Bool { !toolbar && !store.isLittle && store.sidebarShown && !store.creatingSpace }
+    @ScreenPref(SidebarToolPreferences.toolsKey) private var pageTools = true
+    private var showsPageActions: Bool { pageTools && !toolbar && !store.isLittle && store.sidebarShown && !store.creatingSpace }
     @StateObject private var dropMarker = SidebarDropMarker()
     @StateObject private var downloadsHover = DownloadsHover()
     @State private var feedbackScope = FeedbackOcclusionScope()

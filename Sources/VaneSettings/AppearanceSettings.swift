@@ -53,6 +53,7 @@ struct AppearancePane: View {
                 }
             }
             SettingsSection("Sidebar") {
+                SidebarToolsSettings()
                 SettingsCard {
                     SettingsRow("Space icons in the footer", icon: "square.grid.2x2.fill", tint: .purple) {
                         Toggle("Show Space icons in the footer", isOn: $showSpaceIcons).labelsHidden()
@@ -96,6 +97,41 @@ struct AppearancePane: View {
             }
         }
         .padding(.top, Look.inset * 2)
+    }
+}
+
+private struct SidebarToolsSettings: View {
+    private typealias Pins = SidebarToolPreferences.Pins
+    @AppStorage(SidebarToolPreferences.toolsKey, store: .vane) private var enabled = true
+    @AppStorage(SidebarToolPreferences.pinsKey, store: .vane) private var pins = Pins.automatic
+    @AppStorage(SidebarToolPreferences.popupKey, store: .vane) private var beside = true
+
+    var body: some View {
+        SettingsCard {
+            SettingsRow("Page tools", icon: "sidebar.left", tint: .blue) {
+                Toggle("Show page tools in the sidebar", isOn: $enabled).labelsHidden()
+            }
+            SettingsRow("Pinned extensions", icon: "puzzlepiece.extension", tint: .blue) {
+                Picker("Pinned extensions", selection: $pins) {
+                    Text("Automatic").tag(Pins.automatic)
+                    Text("Separate row").tag(Pins.separate)
+                    Text("Menu only").tag(Pins.menu)
+                }
+                .labelsHidden().frame(width: Look.settingsPicker, alignment: .trailing)
+                .help("Automatic places pins beside the tools when they fit. Menu only keeps your pins saved.")
+                .disabled(!enabled)
+            }
+            SettingsRow("Extension popups", icon: "macwindow", tint: .blue) {
+                Picker("Extension popups", selection: $beside) {
+                    Text("Beside sidebar").tag(true)
+                    Text("Below button").tag(false)
+                }
+                .labelsHidden().frame(width: Look.settingsPicker, alignment: .trailing)
+                .disabled(!enabled)
+            }
+        }
+        Text("Page tools appear in the docked sidebar when the toolbar is hidden (⇧⌘D) and Split View is off.")
+            .font(.caption).foregroundStyle(.secondary)
     }
 }
 
