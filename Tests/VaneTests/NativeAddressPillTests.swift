@@ -4,6 +4,24 @@ import XCTest
 @testable import vane
 
 @MainActor final class NativeAddressPillTests: XCTestCase {
+    func testToolbarPopoverInkIgnoresOppositePageTint() throws {
+        for browser in [ColorScheme.light, .dark] {
+            let sample = HStack(spacing: 0) {
+                Rectangle().frame(width: 10, height: 10)
+                Color.clear.frame(width: 10, height: 10)
+            }
+            .toolbarPopoverSurface()
+            .foregroundStyle(browser == .light ? Color.white : Color.black)
+            .environment(\.popoverScheme, browser)
+            .environment(\.colorScheme, browser == .light ? .dark : .light)
+            .background(browser == .light ? Color.black : Color.white)
+            let pixels = NSBitmapImageRep(cgImage: try XCTUnwrap(ImageRenderer(content: sample).cgImage))
+            let ink = try XCTUnwrap(pixels.colorAt(x: 5, y: 5)?.usingColorSpace(.sRGB)).redComponent
+            let surface = try XCTUnwrap(pixels.colorAt(x: 15, y: 5)?.usingColorSpace(.sRGB)).redComponent
+            XCTAssertGreaterThan(browser == .light ? surface - ink : ink - surface, 0.6)
+        }
+    }
+
     private func fixture() -> TabStore {
         TestEnvironment.prepare()
         let store = TabStore(profileID: UUID(), session: [])

@@ -172,7 +172,17 @@ extension ExtensionHost: WKWebExtensionControllerDelegate {
 
     package func webExtensionController(_ controller: WKWebExtensionController,
                                 presentActionPopup action: WKWebExtension.Action,
-                                for context: WKWebExtensionContext) async throws {
+                                for context: WKWebExtensionContext,
+                                completionHandler: @escaping ((any Error)?) -> Void) {
+        // Consume readiness synchronously: an async hop could run after closePopup()
+        // and reading action.popupWebView then would create a new page.
+        do {
+            try popupReady(action, context: context)
+            completionHandler(nil)
+        } catch { completionHandler(error) }
+    }
+
+    private func popupReady(_ action: WKWebExtension.Action, context: WKWebExtensionContext) throws {
         // Taken first, whatever happens next: an anchor left in the table would come up
         // under the *next* popup, on a button nobody pressed.
         try requireActive(context)
@@ -211,7 +221,7 @@ extension ExtensionHost: WKWebExtensionControllerDelegate {
         // exist. The unused SDK popover is not this view's presentation owner.
         configurePageUI(web, context: context, window: presentation.window)
         presentation.focusChanged = { [weak self, weak presentation] in
-            self?.sync()
+            self?.setNeedsSync()
             hold(presentation?.window.isKeyWindow == true)
         }
         presentation.show()

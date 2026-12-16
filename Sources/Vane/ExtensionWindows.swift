@@ -44,6 +44,7 @@ import WebKit
         window = NSWindow(contentRect: CGRect(origin: .zero, size: size),
                           styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
         super.init()
+        if action != nil { window.animationBehavior = .none }
         window.isReleasedWhenClosed = false
         window.title = title
         window.delegate = self

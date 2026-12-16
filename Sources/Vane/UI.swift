@@ -2060,6 +2060,7 @@ struct MainToolbarBar: View {
         .foregroundStyle(Look.inkSecondary)
         .frame(height: MainToolbar.height)
         .environment(\.toolbarPinsFit, toolsFit)
+        .environment(\.popoverScheme, colorScheme)
         .onGeometryChange(for: Bool.self) { $0.size.width >= 720 } action: { toolsFit = $0 }
         .onGeometryChange(for: ToolbarSpaceSize.self) { [lights = leads && !store.sidebarShown && !store.libraryOpen] in
             ToolbarSpaceSize(width: $0.size.width, lights: lights)
@@ -2646,7 +2647,7 @@ struct PillHoverGlyphs: View {
             .accessibilityValue([site.connection, site.badge].compactMap { $0 }.joined(separator: ", "))
             .accessibilityHint("Shows what this site is allowed to do, and its zoom, extensions and data.")
             .popover(isPresented: $showingSiteControls.presented(when: profileVisible), arrowEdge: .bottom) {
-                SpaceToolsHooks.siteControls(tab)
+                SpaceToolsHooks.siteControls(tab).toolbarPopoverSurface()
             }
         }
         .allowsHitTesting(visible)
@@ -2751,7 +2752,7 @@ struct ToolbarPageMenu: View {
         .accessibilityValue(muted ? "Muted" : tab.audible ? "Playing audio" : "")
         .vaneTooltip("Page Menu", hint: "Audio, focus, reading, translation, zoom and website settings")
         .popover(isPresented: $settings.presented(when: store.profileVisible), arrowEdge: .bottom) {
-            SpaceToolsHooks.quickSiteControls(tab, .settings)
+            SpaceToolsHooks.quickSiteControls(tab, .settings).toolbarPopoverSurface()
         }
         .onChange(of: tab.id) { settings = false }
         .onChange(of: url) { settings = false }
@@ -2860,7 +2861,7 @@ struct PillOverflowMenu: View {
         .vaneTooltip("Page Actions", hint: "Copy, reader, site controls, and extensions")
         .accessibilityLabel("Page Actions")
         .popover(isPresented: $showingSiteControls.presented(when: profileVisible), arrowEdge: .bottom) {
-            if let tab { SpaceToolsHooks.siteControls(tab) }
+            if let tab { SpaceToolsHooks.siteControls(tab).toolbarPopoverSurface() }
         }
     }
 }
@@ -2981,6 +2982,34 @@ private struct PinnedExtensionMenu: View {
 
 private extension EnvironmentValues { @Entry var toolbarPinsFit = false }
 
+extension EnvironmentValues {
+    @Entry var popoverScheme: ColorScheme? = nil
+}
+
+// The page tint controls toolbar ink, not the native popover floating above it.
+private struct ToolbarPopoverSurface: ViewModifier {
+    @Environment(\.popoverScheme) private var browser
+    @Environment(\.colorScheme) private var inherited
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    func body(content: Content) -> some View {
+        let scheme = browser ?? inherited
+        let solid = reduceTransparency || contrast == .increased
+        content
+            .foregroundStyle(Color.primary)
+            .background {
+                (scheme == .dark ? Color(white: 0.14) : Color(white: 0.98))
+                    .opacity(solid ? 1 : 0.90)
+            }
+            .environment(\.colorScheme, scheme)
+    }
+}
+
+extension View {
+    func toolbarPopoverSurface() -> some View { modifier(ToolbarPopoverSurface()) }
+}
+
 /// The toolbar always has a front door to extensions, even with no pins.
 private struct ToolbarExtensions: View {
     @ObservedObject var store: TabStore
@@ -3035,8 +3064,8 @@ private struct ToolbarExtensions: View {
                 }
                 .buttonStyle(.plain)
                 .font(.body)
-                .foregroundStyle(.primary)
-                .padding(14).frame(width: 292, alignment: .leading)
+                .padding(14).frame(width: 352, alignment: .leading)
+                .toolbarPopoverSurface()
             }
         }
         .padding(.horizontal, 3)
@@ -3060,10 +3089,11 @@ private struct ToolbarExtensions: View {
             } label: {
                 HStack {
                     ActionIcon(host: host, context: context, tab: tab, badge: action.flatMap { ExtensionPins.badge($0.badgeText) })
-                    Text(name).lineLimit(1)
+                    Text(name).lineLimit(1).truncationMode(.middle)
                     Spacer(minLength: 0)
                 }.contentShape(Rectangle())
             }
+            .help(name)
             .disabled(tab == nil || action?.isEnabled == false)
             .contextMenu { ExtensionMenu(host: host, context: context, tab: tab) { showing = false } }
             Button {

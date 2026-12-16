@@ -719,15 +719,11 @@ import VaneCore
             return
         }
         for presentation in Array(actionWindows.values) { presentation.close() }
-        let shim = shim(tab)
-        // Only an action that *has* a popup will ever ask for its anchor. Recording one for
-        // an onClicked-only extension would leave it in the table with nothing to consume
-        // it, and the next popup would come up on a button nobody pressed.
-        anchors[key] = nil
-        if let view, context.action(for: shim)?.presentsPopup == true {
-            anchors[key] = PopupAnchor(view, owner: tab.flatMap { store(holding: $0) }?.window)
-        }
-        if let action = context.action(for: shim), action.isEnabled { _ = popupWebView(for: action) }
+        let parent = tab.flatMap { store(holding: $0) }
+        let shim = tab.flatMap { tab in parent.map { adapter(for: tab, in: $0) } }
+        let action = context.action(for: shim)
+        let web = action.flatMap { $0.isEnabled ? popupWebView(for: $0) : nil }
+        anchors[key] = web == nil ? nil : view.flatMap { PopupAnchor($0, owner: parent?.window) }
         context.performAction(for: shim)
     }
 
@@ -974,7 +970,7 @@ import VaneCore
     /// URL and title changes arrive many times a navigation. Coalesce them into one `sync`
     /// on the next main-queue turn; structural changes still call `sync()` directly, which
     /// also takes over any scheduled one.
-    func setNeedsSync() {
+    package func setNeedsSync() {
         guard !syncScheduled else { return }
         syncScheduled = true
         DispatchQueue.main.async { [weak self] in

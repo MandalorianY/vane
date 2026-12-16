@@ -42,7 +42,7 @@ struct QuickSiteTools: View {
                     .onHover { inside in hover = inside ? tool : nil }
                     .popover(isPresented: Binding(get: { active == tool && visible },
                         set: { if !$0 && active == tool { active = nil } }), arrowEdge: .bottom) {
-                        SpaceToolsHooks.quickSiteControls(tab, tool)
+                        SpaceToolsHooks.quickSiteControls(tab, tool).toolbarPopoverSurface()
                     }
                 }
             }
