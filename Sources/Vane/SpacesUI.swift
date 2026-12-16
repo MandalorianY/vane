@@ -174,17 +174,21 @@ struct SpaceHeadingText: View {
             HStack(spacing: Look.rowSpacing) {
                 Text(verbatim: name).font(Look.spaceTitle).lineLimit(1).fixedSize()
                 Spacer(minLength: 0)
-                Text(verbatim: count.label)
-                    .font(Look.caption.weight(.medium)).monospacedDigit()
-                    .foregroundStyle(Look.inkSecondary)
-                    .fixedSize()
-                    .contentTransition(.numericText())
-                    .animation(Motion.reduced ? nil : Look.quick, value: count)
-                    .accessibilityHidden(true)
+                countLabel(count.label)
             }
-            Color.clear.frame(height: 1).accessibilityHidden(true)
+            countLabel(String(count.value))
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func countLabel(_ text: String) -> some View {
+        Text(verbatim: text)
+            .font(Look.caption.weight(.medium)).monospacedDigit()
+            .foregroundStyle(Look.inkSecondary)
+            .fixedSize()
+            .contentTransition(.numericText())
+            .animation(Motion.reduced ? nil : Look.quick, value: count)
+            .accessibilityHidden(true)
     }
 }
 

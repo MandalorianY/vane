@@ -55,15 +55,21 @@ final class SpaceStripLayoutTests: XCTestCase {
     }
 
     @MainActor
-    func testHeadingHidesTextRatherThanTruncating() throws {
-        for (width, showsText) in [(70, false), (220, true)] {
-            let text = SpaceHeadingText(name: "Personal", count: SpaceTabCount([.today]))
-                .frame(width: CGFloat(width), height: 32)
-            let pixels = NSBitmapImageRep(cgImage: try XCTUnwrap(ImageRenderer(content: text).cgImage))
-            let visible = (0..<pixels.pixelsWide).contains { x in
-                (0..<pixels.pixelsHigh).contains { y in (pixels.colorAt(x: x, y: y)?.alphaComponent ?? 0) > 0.1 }
+    func testHeadingKeepsNumericCountWhenSpaceNameDoesNotFit() throws {
+        for total in [0, 1, 10, 123] {
+            let count = SpaceTabCount(Array(repeating: TabKind.today, count: total))
+            for width in [70, 220] {
+                let text = SpaceHeadingText(name: "Personal", count: count)
+                    .frame(width: CGFloat(width), height: 32)
+                let pixels = NSBitmapImageRep(cgImage: try XCTUnwrap(ImageRenderer(content: text).cgImage))
+                func hasInk(_ columns: Range<Int>) -> Bool {
+                    columns.contains { x in
+                        (0..<pixels.pixelsHigh).contains { y in (pixels.colorAt(x: x, y: y)?.alphaComponent ?? 0) > 0.1 }
+                    }
+                }
+                XCTAssertTrue(hasInk(0..<30), "Missing leading text for \(total) tabs at \(width)pt")
+                XCTAssertEqual(hasInk(32..<width), width == 220, "Only digits should remain at compact widths")
             }
-            XCTAssertEqual(visible, showsText)
         }
     }
 
