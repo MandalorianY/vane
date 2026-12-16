@@ -164,6 +164,30 @@ extension Look {
 
 // MARK: - The Space's name
 
+/// Keep the Space icon outside this fit decision and the rename field out of it.
+struct SpaceHeadingText: View {
+    let name: String
+    let count: SpaceTabCount
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: Look.rowSpacing) {
+                Text(verbatim: name).font(Look.spaceTitle).lineLimit(1).fixedSize()
+                Spacer(minLength: 0)
+                Text(verbatim: count.label)
+                    .font(Look.caption.weight(.medium)).monospacedDigit()
+                    .foregroundStyle(Look.inkSecondary)
+                    .fixedSize()
+                    .contentTransition(.numericText())
+                    .animation(Motion.reduced ? nil : Look.quick, value: count)
+                    .accessibilityHidden(true)
+            }
+            Color.clear.frame(height: 1).accessibilityHidden(true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
 /// The space's name in the sidebar header, which is a label until it is being renamed and a
 /// field while it is. Arc renames in place; an OS alert for two words is a modal dialog for
 /// something the user is already looking at.
@@ -172,6 +196,7 @@ struct SpaceName: View {
     package let space: Space?
     /// What a window outside any Space shows instead — the profile's name.
     let fallback: String
+    let count: SpaceTabCount
     @State private var draft = ""
     @FocusState private var focused: Bool
 
@@ -193,7 +218,7 @@ struct SpaceName: View {
                 .onChange(of: focused) { _, now in if !now { commit(space) } }
                 .accessibilityLabel("Space name")
         } else {
-            Text(space?.name ?? fallback).font(Look.spaceTitle)
+            SpaceHeadingText(name: space?.name ?? fallback, count: count)
         }
     }
 
@@ -735,6 +760,7 @@ package struct SpacePreviewList: View, Equatable {
     private let savedNames: [String: String]
     package let rows: (pinned: [Row], today: [Row])
     private let todayCount: Int
+    private let headingCount: SpaceTabCount
     private let selectedID: UUID?
     private let selectedSavedRow: String?
     private let capturedPRs: [UUID: GitHub.Row]
@@ -843,7 +869,8 @@ package struct SpacePreviewList: View, Equatable {
                                  liveShape: state?.todayShape, splits: splits, live: nil, unlocked: unlocked)
         pinnedAvailable = !pinned.rows.isEmpty
         todayCount = self.liveTabs?.filter { $0.kind == .today }.count ?? space.tabURLs.count
-        let regularCount = self.liveTabs?.filter { $0.kind != .favourite }.count ?? diskTabs.count
+        headingCount = SpaceTabCount(self.liveTabs?.map(\.kind) ?? diskTabs.map(\.kind))
+        let regularCount = headingCount.value
         let tabCount = regularCount + favoriteItems.count
         let folderCount = pinned.folderCount + today.folderCount
         // Preserve the existing small-preview lazy path, including the retained-lazy
@@ -893,8 +920,7 @@ package struct SpacePreviewList: View, Equatable {
                     HStack(spacing: Look.rowSpacing) {
                         SpaceIcon(space.icon ?? "cloud", filledCloud: true)
                             .font(Look.spaceIcon).foregroundStyle(Look.inkPrimary).frame(width: Look.tileIcon)
-                        Text(space.name).font(Look.spaceTitle).lineLimit(1)
-                        Spacer(minLength: 0)
+                        SpaceHeadingText(name: space.name, count: headingCount)
                     }
                     .frame(maxWidth: .infinity)
                     Color.clear.frame(width: Look.rowTarget)
@@ -1040,17 +1066,17 @@ package struct SpacePreviewList: View, Equatable {
     private var tidy: some View {
         let control = TidyTabs.control(today: todayCount, threshold: TidyTabs.threshold,
             enabled: TidyTabs.enabled, running: tidyRunning)
-        return SidebarTidySurface {
+        return SidebarTidySurface { iconsOnly in
             switch control {
             case .hidden: EmptyView()
-            case .tidy: Button(action: {}) { SidebarTidyLabel() }
+            case .tidy: Button(action: {}) { SidebarTidyLabel(iconsOnly: iconsOnly) }
             case .tidying:
                 ProgressView().controlSize(.small).scaleEffect(Look.tidySpinnerScale)
                     .frame(height: Look.tidyRow)
             }
             if TidyTabs.offersClear(today: todayCount, hovering: pointer?.inside == true) {
-                if control != .hidden { Text("|").foregroundStyle(Look.inkQuiet) }
-                Button(action: {}) { SidebarClearLabel() }
+                if !iconsOnly && control != .hidden { Text("|").foregroundStyle(Look.inkQuiet) }
+                Button(action: {}) { SidebarClearLabel(iconsOnly: iconsOnly) }
             }
         }
     }

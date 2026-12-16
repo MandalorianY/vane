@@ -1970,11 +1970,11 @@ enum ToolbarSpacePlacement: Equatable {
 }
 
 enum ToolbarSpaceSize: Equatable {
-    case hidden, compact, named
+    case hidden, icon, counted
 
     init(width: CGFloat, lights: Bool) {
         let room = width - (lights ? 120 : 0)
-        self = room >= 960 ? .named : room >= 660 ? .compact : .hidden
+        self = room >= 660 ? .counted : room >= 460 ? .icon : .hidden
     }
 }
 
@@ -2015,11 +2015,10 @@ private struct ToolbarSpaceMenu: View {
         let count = SpaceTabCount(store.tabs.lazy.map(\.kind)).label
         let label = HStack(spacing: 7) {
             SpaceIcon(store.isPrivate ? "lock.fill" : space?.icon ?? "cloud", filledCloud: true)
-            if size == .named {
-                Text(verbatim: name).lineLimit(1).truncationMode(.tail).frame(maxWidth: 88)
+            if size == .counted {
+                Rectangle().fill(Look.ink(0.25)).frame(width: 1, height: 15)
+                Text(verbatim: count).monospacedDigit().contentTransition(.numericText())
             }
-            Rectangle().fill(Look.ink(0.25)).frame(width: 1, height: 15)
-            Text(verbatim: count).monospacedDigit().contentTransition(.numericText())
         }
         .font(Look.text.weight(.medium))
         .foregroundStyle(Look.inkPrimary)
@@ -4502,7 +4501,6 @@ struct TabDrop: DropDelegate {
 /// right-click target for everything a space can be: its icon, its name, its colour and the
 /// profile it belongs to.
 private struct SpaceRow: View {
-    @WindowSidebarWidth private var sidebarWidth
     @Environment(\.spaceChromeTheme) private var chromeTheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ObservedObject private var batterySaver = BatterySaver.shared
@@ -4581,21 +4579,9 @@ private struct SpaceRow: View {
                 .accessibilityHidden(true)
                 // Its own identity per Space: a rename in progress ends with its Space,
                 // uncommitted, as it did when the whole row was rebuilt.
-                SpaceName(store: store, space: space, fallback: name)
+                SpaceName(store: store, space: space, fallback: name, count: count)
                     .lineLimit(1)
                     .id(space?.id)
-                Spacer(minLength: 0)
-                if store.renamingSpace == nil {
-                    // Give the title priority over the unit in a narrow sidebar.
-                    Text(verbatim: sidebarWidth < Look.sidebarWidth ? String(count.value) : count.label)
-                        .help(count.label)
-                        .font(Look.caption.weight(.medium)).monospacedDigit()
-                        .foregroundStyle(Look.inkSecondary)
-                        .fixedSize()
-                        .contentTransition(.numericText())
-                        .animation(reduced ? nil : Look.quick, value: count)
-                        .accessibilityHidden(true)
-                }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .contentShape(.rect)
@@ -4612,6 +4598,7 @@ private struct SpaceRow: View {
             }
             .accessibilityElement(children: .contain)
             .accessibilityAddTraits(space == nil ? [] : .isButton)
+            .help(name + " · " + count.label)
             .accessibilityLabel(space == nil ? name : "Space")
             .accessibilityValue(space == nil ? count.label : "\(name), \(count.label), \(store.pinnedSectionCollapsed ? "collapsed" : "expanded")")
             .accessibilityHint(space == nil ? "" : "Click to collapse or expand pinned tabs, double-click to rename this Space.")
@@ -6135,12 +6122,18 @@ struct NativeSidebarPublicEnvironment: ViewModifier {
 
 /// Common divider geometry and control styling for the live list and incoming preview.
 struct SidebarTidySurface<Actions: View>: View {
-    @ViewBuilder let actions: () -> Actions
+    @ViewBuilder let actions: (_ iconsOnly: Bool) -> Actions
 
     var body: some View {
-        HStack(spacing: 6) {
-            Hairline()
-            actions()
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 6) {
+                Hairline().frame(minWidth: 18)
+                actions(false)
+            }
+            HStack(spacing: 6) {
+                Hairline()
+                actions(true)
+            }
         }
         .buttonStyle(TactileButtonStyle())
         .font(Look.sectionCaption)
@@ -6173,14 +6166,14 @@ private struct TidyRow: View {
         let offering = TidyTabs.offersClear(today: today, hovering: hovering || sidebarPointer?.inside == true)
         let tidy = TidyTabs.control(today: today, threshold: TidyTabs.threshold, enabled: TidyTabs.enabled,
                                     running: progress.isRunning(store))
-        SidebarTidySurface {
+        SidebarTidySurface { iconsOnly in
             switch tidy {
             case .hidden:
                 EmptyView()
             case .tidy:
                 // The menu item owns the tidy's cancellation and its "undo" bookkeeping —
                 // this is the same closure, not a second copy of it.
-                Button { Keybindings.actions[.tidyTabs]?() } label: { SidebarTidyLabel() }
+                Button { Keybindings.actions[.tidyTabs]?() } label: { SidebarTidyLabel(iconsOnly: iconsOnly) }
                     .nativeSidebarKeyboardControl()
                     .vaneTooltip("Tidy Tabs", hint: "Group tabs into folders", shortcut: Keybindings.binding(for: .tidyTabs).display)
                     .accessibilityLabel("Tidy Tabs")
@@ -6198,8 +6191,8 @@ private struct TidyRow: View {
                     .accessibilityLabel("Tidying tabs")
             }
             if offering {
-                if tidy != .hidden { Text("|").foregroundStyle(Look.inkQuiet) }
-                Button { clear() } label: { SidebarClearLabel() }
+                if !iconsOnly && tidy != .hidden { Text("|").foregroundStyle(Look.inkQuiet) }
+                Button { clear() } label: { SidebarClearLabel(iconsOnly: iconsOnly) }
                     .nativeSidebarKeyboardControl()
                     .vaneTooltip("Clear Today", hint: "Move today’s tabs to the Archive", shortcut: Keybindings.binding(for: .clearTabs).display)
                     .accessibilityLabel("Clear Tabs")

@@ -1,3 +1,5 @@
+import AppKit
+import SwiftUI
 import XCTest
 @testable import vane
 
@@ -43,11 +45,42 @@ final class SpaceStripLayoutTests: XCTestCase {
     }
 
     func testToolbarMakesRoomForWindowControls() {
-        XCTAssertEqual(ToolbarSpaceSize(width: 650, lights: false), .hidden)
-        XCTAssertEqual(ToolbarSpaceSize(width: 720, lights: false), .compact)
-        XCTAssertEqual(ToolbarSpaceSize(width: 720, lights: true), .hidden)
-        XCTAssertEqual(ToolbarSpaceSize(width: 980, lights: true), .compact)
-        XCTAssertEqual(ToolbarSpaceSize(width: 1080, lights: true), .named)
+        for lights in [true, false] {
+            let inset: CGFloat = lights ? 120 : 0
+            XCTAssertEqual(ToolbarSpaceSize(width: 459 + inset, lights: lights), .hidden)
+            XCTAssertEqual(ToolbarSpaceSize(width: 460 + inset, lights: lights), .icon)
+            XCTAssertEqual(ToolbarSpaceSize(width: 659 + inset, lights: lights), .icon)
+            XCTAssertEqual(ToolbarSpaceSize(width: 660 + inset, lights: lights), .counted)
+        }
+    }
+
+    @MainActor
+    func testHeadingHidesTextRatherThanTruncating() throws {
+        for (width, showsText) in [(70, false), (220, true)] {
+            let text = SpaceHeadingText(name: "Personal", count: SpaceTabCount([.today]))
+                .frame(width: CGFloat(width), height: 32)
+            let pixels = NSBitmapImageRep(cgImage: try XCTUnwrap(ImageRenderer(content: text).cgImage))
+            let visible = (0..<pixels.pixelsWide).contains { x in
+                (0..<pixels.pixelsHigh).contains { y in (pixels.colorAt(x: x, y: y)?.alphaComponent ?? 0) > 0.1 }
+            }
+            XCTAssertEqual(visible, showsText)
+        }
+    }
+
+    @MainActor
+    func testTidyAndClearCollapseTogether() throws {
+        for (width, compact) in [(110, true), (250, false)] {
+            let row = SidebarTidySurface { iconsOnly in
+                SidebarTidyLabel(iconsOnly: iconsOnly)
+                if !iconsOnly { Text("|") }
+                SidebarClearLabel(iconsOnly: iconsOnly)
+                    .background(iconsOnly ? Color.red : Color.blue)
+            }.frame(width: CGFloat(width), height: 32)
+            let pixels = NSBitmapImageRep(cgImage: try XCTUnwrap(ImageRenderer(content: row).cgImage))
+            let x = width - Int(Look.rowInset) - 2
+            let color = try XCTUnwrap(pixels.colorAt(x: x, y: 16)?.usingColorSpace(.sRGB))
+            XCTAssertGreaterThan(compact ? color.redComponent : color.blueComponent, 0.8)
+        }
     }
 
     func testIconScaleResizesIconsAndDotsOnly() {
