@@ -5300,10 +5300,12 @@ private struct ShapeRow: View {
                 StripRow(store: store, tab: tab, split: split,
                          lead: split.map { store.leadPane($0) == tab.id } ?? false)
                     .environment(\.hasBranchDisclosure, folded != nil)
+                    .environment(\.hiddenBranchTabs, row.entry.hiddenTabCount)
                     // Keep the disclosure above the row's selection and drag gestures.
                     .overlay(alignment: .leading) {
                         if let folded {
-                            BranchDisclosure(store: store, root: tab.id, folded: folded)
+                            BranchDisclosure(store: store, root: tab.id, folded: folded,
+                                             hiddenTabCount: row.entry.hiddenTabCount)
                         }
                     }
             }
@@ -5983,6 +5985,7 @@ private struct LivePRKey: EnvironmentKey { static let defaultValue: GitHub.Row? 
 private struct StripKey: EnvironmentKey { static let defaultValue: Namespace.ID? = nil }
 extension EnvironmentValues {
     @Entry fileprivate var hasBranchDisclosure = false
+    @Entry fileprivate var hiddenBranchTabs = 0
     fileprivate var rowHovering: Bool {
         get { self[RowHoveringKey.self] }
         set { self[RowHoveringKey.self] = newValue }
@@ -7400,6 +7403,7 @@ extension Tab {
 /// `@Published` on the store — so one `current` write invalidated two views per row instead
 /// of one. Nothing here reads the store except the click.
 private struct TabRowTrailing: View {
+    @Environment(\.hiddenBranchTabs) private var hiddenTabs
     @Environment(\.spaceChromeTheme) private var chromeTheme
     @Environment(\.feel02PressFeedbackEnabled) private var interactiveSurface
     let store: TabStore
@@ -7431,9 +7435,24 @@ private struct TabRowTrailing: View {
             HStack(spacing: 0) {
                 debuggerGlyph
                 if tab.audible || TabAudio.isMuted(tab) { audioGlyph }
+                branchCount
                 if tab.sidebarSleeping { moon }
             }
             .foregroundStyle(Look.inkSecondary)
+        }
+    }
+
+    @ViewBuilder private var branchCount: some View {
+        if hiddenTabs > 0 {
+            Text(verbatim: String(hiddenTabs))
+                .font(Look.caption.weight(.semibold)).monospacedDigit()
+                .foregroundStyle(Look.inkTertiary)
+                .fixedSize()
+                .frame(minWidth: Look.rowTarget)
+                .contentTransition(.numericText())
+                .animation(reduced ? nil : Look.quick, value: hiddenTabs)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true) // Announced by the disclosure.
         }
     }
 
@@ -7474,6 +7493,7 @@ private struct TabRowTrailing: View {
                 .vaneTooltip(TabAudio.isMuted(tab) ? "Unmute Tab" : "Mute Tab")
                 .accessibilityLabel(TabAudio.isMuted(tab) ? "Unmute \(tab.title)" : "Mute \(tab.title)")
             }
+            branchCount
             // On a split's row the glyph is about the *pane*, which is closed whatever
             // section its tab is in — a pane is not a pin. The table knows that; it is
             // an input to it rather than a special case around it, so `TabStore.close`

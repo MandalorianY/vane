@@ -165,6 +165,12 @@ package struct Pins: Codable, Equatable, Sendable {
         var branch: UUID?
         var openedFrom: UUID?
         var folded: Bool?
+        /// Projection-only: invalidate cached parent rows when hidden descendants change.
+        var hiddenTabCount = 0
+
+        private enum CodingKeys: String, CodingKey {
+            case row, parent, liveArrival, branch, openedFrom, folded
+        }
 
         package init(row: Row, parent: UUID? = nil, liveArrival: Bool? = nil) {
             self.row = row; self.parent = parent; self.liveArrival = liveArrival

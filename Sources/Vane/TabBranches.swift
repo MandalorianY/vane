@@ -72,10 +72,14 @@ package struct TabBranches {
             depths[i] = depth
             var entry = row.entry
             if parents[i] == nil { entry.openedFrom = nil }
+            entry.hiddenTabCount = 0
             // The projected entry doubles as the native sidebar's cache key.
             if let range = ranges[i] {
                 entry.folded = entry.folded ?? false
-                if entry.folded == true { hiddenUntil = range.upperBound }
+                if entry.folded == true {
+                    hiddenUntil = range.upperBound
+                    entry.hiddenTabCount = range.count - 1
+                }
             } else { entry.folded = nil }
             result.append(.init(entry: entry, depth: min(depth, Pins.maxDepth + 1)))
         }
@@ -258,6 +262,7 @@ struct BranchDisclosure: View {
     let store: TabStore
     let root: UUID
     let folded: Bool
+    let hiddenTabCount: Int
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ObservedObject private var batterySaver = BatterySaver.shared
 
@@ -275,6 +280,7 @@ struct BranchDisclosure: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label)
+        .accessibilityValue(hiddenTabCount == 0 ? "" : hiddenTabCount == 1 ? "1 hidden tab" : "\(hiddenTabCount) hidden tabs")
         .help(label)
     }
 }

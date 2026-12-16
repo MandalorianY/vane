@@ -46,6 +46,29 @@ import XCTest
         XCTAssertEqual(store.tabs.map(\.id), [outside.id, unrelated.id])
     }
 
+    func testCollapsedCountTracksOnlyHiddenDescendants() throws {
+        var shape = Pins()
+        shape.sync(tabs: ["root", "child", "nested", "outside"])
+        shape.attachLink("child", to: "root")
+        shape.attachLink("nested", to: "child")
+        func projected() -> [Pins.Entry] {
+            TabBranches(shape.entries).project(shape.visible).map(\.entry)
+        }
+        XCTAssertEqual(projected().map(\.hiddenTabCount), [0, 0, 0, 0])
+        shape.entries[1].folded = true
+        XCTAssertEqual(projected().map(\.hiddenTabCount), [0, 1, 0])
+        shape.entries[0].folded = true
+        let collapsed = projected()
+        XCTAssertEqual(collapsed.map(\.hiddenTabCount), [2, 0])
+        let data = try JSONEncoder().encode(collapsed[0])
+        XCTAssertEqual(try JSONDecoder().decode(Pins.Entry.self, from: data), shape.entries[0])
+        shape.remove(tab: "nested")
+        XCTAssertEqual(projected().map(\.hiddenTabCount), [1, 0])
+        XCTAssertNotEqual(projected()[0], collapsed[0])
+        shape.entries[0].folded = false
+        XCTAssertEqual(projected().map(\.hiddenTabCount), [0, 0, 0])
+    }
+
     func testDuplicateURLRoundTripAndRemoval() throws {
         var shape = Pins()
         shape.sync(tabs: ["a", "b", "c"])
