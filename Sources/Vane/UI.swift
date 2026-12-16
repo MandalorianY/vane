@@ -1388,13 +1388,33 @@ private struct LoadingPillLayers: NSViewRepresentable {
 // MARK: - Sidebar
 
 /// Keep tab and URL observation local: the tab list need not redraw on navigation.
-private struct SidebarPageActions: View {
+struct SidebarPageActions: View {
     @ChromeObserved var store: TabStore
+    @ObservedObject private var changes = SiteChanges.shared
+    @Environment(\.accessibilityReduceMotion) private var reduced
 
     var body: some View {
-        if let tab = store.active {
-            SidebarPageTools(store: store, tab: tab).id(tab.id)
+        let host = ExtensionHost.host(for: store.profileID)
+        let pins = host.pinned(private: store.isPrivate)
+        let quiet = reduced || Motion.reduced
+        VStack(spacing: Look.inset) {
+            if let tab = store.active {
+                SidebarPageTools(store: store, tab: tab).id(tab.id)
+            }
+            if !pins.isEmpty {
+                HStack(spacing: Look.inset) {
+                    ForEach(pins, id: \.uniqueIdentifier) { context in
+                        ExtensionGlyph(host: host, tab: store.active, context: context,
+                                       reduced: quiet, target: MainToolbar.groupHeight)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel("Pinned Extensions")
+                .transition(.opacity)
+            }
         }
+        .animation(quiet ? nil : Look.quick, value: pins.map(\.uniqueIdentifier))
     }
 }
 
@@ -1436,6 +1456,7 @@ private struct Sidebar: View {
     /// Only View › Show Toolbar takes the pill. A split's strips take back and forward, but
     /// Arc keeps the sidebar's address pill for the pane you are in.
     private var pillAway: Bool { showsToolbar && !store.isLittle }
+    private var showsPageActions: Bool { !toolbar && !store.isLittle && store.sidebarShown && !store.creatingSpace }
     @StateObject private var dropMarker = SidebarDropMarker()
     @StateObject private var downloadsHover = DownloadsHover()
     @State private var feedbackScope = FeedbackOcclusionScope()
@@ -1485,7 +1506,8 @@ private struct Sidebar: View {
             // View › Show Toolbar takes the pill and buttons up to its own row, as Arc does.
             if !pillAway {
                 // AppKit's, so a tab or Space change does not re-evaluate it (see `NativeAddressPill`).
-                NativeAddressPill(store: store, pointer: pointer, dragPreview: dragPreview)
+                NativeAddressPill(store: store, pointer: pointer, dragPreview: dragPreview,
+                                  showsPins: !showsPageActions)
                     // Arc's "drag a tab to the top of the sidebar" to make it a favourite: the
                     // pill is the top of the sidebar, and it is what the empty grid was dropped on.
                     .onDrop(of: [.plainText, .url],
@@ -1495,7 +1517,7 @@ private struct Sidebar: View {
                     .modifier(MacCreateBeside(store: store, headerHasRoom: !toolbar))
                     .transition(.opacity)
             }
-            if !toolbar && !store.isLittle && store.sidebarShown && !store.creatingSpace {
+            if showsPageActions {
                 SidebarPageActions(store: store)
                     .transition(.opacity)
             }
