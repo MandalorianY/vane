@@ -5302,17 +5302,7 @@ private struct ShapeRow: View {
             if let folder = row.entry.folder {
                 FolderRow(store: store, folder: folder, shape: shape)
             } else if let tab {
-                if let folded = row.entry.folded, shape == \TabStore.todayShape {
-                    BranchDisclosure(store: store, root: tab.id, folded: folded)
-                } else if row.entry.openedFrom != nil, shape == \TabStore.todayShape {
-                    // Align child titles past the parent's disclosure, not left of its favicon.
-                    Image(systemName: "arrow.turn.down.right")
-                        .font(.system(size: 10, weight: .medium))
-                        .foregroundStyle(Look.ink(0.52))
-                        .frame(width: BranchDisclosure.gutter)
-                        .accessibilityHidden(true)
-                        .allowsHitTesting(false)
-                }
+                let folded = shape == \TabStore.todayShape ? row.entry.folded : nil
                 // StripRow, not TabRow: a tab that is a pane of a split is drawn as the
                 // split's one row, at its lead pane's place. Which split, if any, is worked
                 // out here: this view hears every outline publication, and the row's drop
@@ -5320,6 +5310,13 @@ private struct ShapeRow: View {
                 let split = store.split(containing: tab.id)
                 StripRow(store: store, tab: tab, split: split,
                          lead: split.map { store.leadPane($0) == tab.id } ?? false)
+                    .environment(\.hasBranchDisclosure, folded != nil)
+                    // Keep the disclosure above the row's selection and drag gestures.
+                    .overlay(alignment: .leading) {
+                        if let folded {
+                            BranchDisclosure(store: store, root: tab.id, folded: folded)
+                        }
+                    }
             }
         }
         .padding(.leading, CGFloat(row.depth) * Look.folderIndent)
@@ -5996,6 +5993,7 @@ private struct LivePRKey: EnvironmentKey { static let defaultValue: GitHub.Row? 
 /// Library's rows are not in it.
 private struct StripKey: EnvironmentKey { static let defaultValue: Namespace.ID? = nil }
 extension EnvironmentValues {
+    @Entry fileprivate var hasBranchDisclosure = false
     fileprivate var rowHovering: Bool {
         get { self[RowHoveringKey.self] }
         set { self[RowHoveringKey.self] = newValue }
@@ -6652,6 +6650,7 @@ struct SidebarTabPresentation: View {
     let renaming: Bool
     /// Compared, not read: a change here is what redraws this row. See `SidebarTabFacts`.
     var facts: SidebarTabFacts? = nil
+    @Environment(\.hasBranchDisclosure) private var hasBranchDisclosure
     @Environment(\.ghostTileMorph) private var morph
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ObservedObject private var batterySaver = BatterySaver.shared
@@ -6667,6 +6666,8 @@ struct SidebarTabPresentation: View {
                    trailingInset: Look.tabRowTrailingInset,
                    hoverChanged: { [store, tab] in Predictive.rowHovered(tab, in: store, $0) },
                    action: action) {
+            // Match the projected child indent without moving the row highlight.
+            if hasBranchDisclosure { Color.clear.frame(width: Look.folderIndent) }
             if tab.inMeetCall {
                 MeetCallIndicator(animate: !previewing && !held)
             } else {

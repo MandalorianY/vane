@@ -255,8 +255,6 @@ struct ReopenMenu: View {
 }
 
 struct BranchDisclosure: View {
-    static let diameter: CGFloat = 22
-    static let gutter = diameter + 3
     let store: TabStore
     let root: UUID
     let folded: Bool
@@ -272,13 +270,11 @@ struct BranchDisclosure: View {
                 .foregroundStyle(BarInk.glyph(selected: false))
                 .rotationEffect(.degrees(folded ? 0 : 90))
                 .animation(reduced ? nil : Look.quick, value: folded)
-                .frame(width: Self.diameter, height: Self.diameter)
-                .contentShape(Circle())
+                .frame(width: Look.rowInset + Look.folderIndent, height: Look.rowHeight)
+                .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .chromeGlass(.circle)
         .accessibilityLabel(label)
         .help(label)
-        .frame(width: Self.gutter, alignment: .leading)
     }
 }
