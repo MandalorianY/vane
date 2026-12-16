@@ -17,20 +17,31 @@ package enum SiteTool: String, CaseIterable, Identifiable {
 struct QuickSiteTools: View {
     @ObservedObject var tab: Tab
     let visible: Bool
+    var sidebarWidth: CGFloat? = nil
+
+    // Reserve room for Page Menu (28), Extensions (28 + 6), and capsule padding (6).
+    static func buttonWidth(sidebarWidth: CGFloat?, mac: Bool) -> CGFloat {
+        let normal: CGFloat = mac ? Look.macHeaderControl : 30
+        guard let sidebarWidth else { return normal }
+        return min(normal, floor((sidebarWidth - 2 * Look.inset - 68) / 3))
+    }
+
     @ObservedObject private var changes = SiteChanges.shared
     @State private var active: SiteTool?
     @State private var hover: SiteTool?
 
     var body: some View {
-        if let origin = tab.currentURL.flatMap(SiteBoosts.origin) {
+        let origin = tab.currentURL.flatMap(SiteBoosts.origin)
+        if origin != nil || sidebarWidth != nil {
             HStack(spacing: 0) {
                 ForEach(SiteTool.allCases) { tool in
                     Button { active = tool } label: {
                         Image(systemName: tool.symbol)
-                            .frame(width: Look.mac ? MainToolbar.groupHeight : 30, height: MainToolbar.groupHeight)
+                            .frame(width: Self.buttonWidth(sidebarWidth: sidebarWidth, mac: Look.mac),
+                                   height: MainToolbar.groupHeight)
                             .background(Look.ink(active == tool ? 0.16 : hover == tool ? 0.09 : 0), in: Circle())
                             .overlay(alignment: .topTrailing) {
-                                if tool == .settings, changed(origin) {
+                                if tool == .settings, let origin, changed(origin) {
                                     Circle().fill(Color.accentColor).frame(width: 6, height: 6).padding(3)
                                 }
                             }
@@ -40,12 +51,13 @@ struct QuickSiteTools: View {
                     .help(tool.rawValue)
                     .accessibilityLabel(tool.rawValue)
                     .onHover { inside in hover = inside ? tool : nil }
-                    .popover(isPresented: Binding(get: { active == tool && visible },
+                    .popover(isPresented: Binding(get: { active == tool && visible && origin != nil },
                         set: { if !$0 && active == tool { active = nil } }), arrowEdge: .bottom) {
                         SpaceToolsHooks.quickSiteControls(tab, tool).toolbarPopoverSurface()
                     }
                 }
             }
+            .disabled(origin == nil)
             .padding(.horizontal, Look.mac ? 0 : 3)
             .chromeGlass(.capsule)
             .animation(Motion.reduced ? nil : Look.quick, value: hover)

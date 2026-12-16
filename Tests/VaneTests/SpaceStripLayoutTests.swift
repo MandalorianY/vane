@@ -4,6 +4,17 @@ import XCTest
 @testable import vane
 
 final class SpaceStripLayoutTests: XCTestCase {
+    @MainActor func testSidebarPageToolsFitWithoutShrinkingToolbarButtons() {
+        for mac in [true, false] {
+            let normal = QuickSiteTools.buttonWidth(sidebarWidth: nil, mac: mac)
+            XCTAssertEqual(normal, mac ? 32 : 30)
+            XCTAssertEqual(QuickSiteTools.buttonWidth(sidebarWidth: Look.sidebarWidth, mac: mac), normal)
+            let compact = QuickSiteTools.buttonWidth(sidebarWidth: SidebarWidth.minimum, mac: mac)
+            XCTAssertGreaterThanOrEqual(compact, 24)
+            XCTAssertLessThanOrEqual(compact * 3 + 68 + 2 * Look.inset, SidebarWidth.minimum)
+        }
+    }
+
     func testCountsSpaceTabsNotSharedFavourites() {
         XCTAssertEqual(SpaceTabCount([]).label, "0 Tabs")
         XCTAssertEqual(SpaceTabCount([.favourite, .pinned]).label, "1 Tab")

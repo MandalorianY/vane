@@ -1387,6 +1387,44 @@ private struct LoadingPillLayers: NSViewRepresentable {
 
 // MARK: - Sidebar
 
+/// Keep tab and URL observation local: the tab list need not redraw on navigation.
+private struct SidebarPageActions: View {
+    @ChromeObserved var store: TabStore
+
+    var body: some View {
+        if let tab = store.active {
+            SidebarPageTools(store: store, tab: tab).id(tab.id)
+        }
+    }
+}
+
+private struct SidebarPageTools: View {
+    let store: TabStore
+    @ObservedObject var tab: Tab
+    @WindowSidebarWidth private var width
+
+    var body: some View {
+        // A non-web tab must not move every tab row under the pointer.
+        HStack(spacing: 0) {
+            if let url = tab.currentURL, SiteBoosts.origin(url) != nil {
+                ToolbarPageMenu(store: store, tab: tab, url: url)
+            } else {
+                Image(systemName: "rectangle.bottomthird.inset.filled")
+                    .frame(width: 28, height: 28).opacity(0.35).accessibilityHidden(true)
+            }
+            Spacer(minLength: 0)
+            QuickSiteTools(tab: tab, visible: store.profileVisible && store.palette == nil,
+                           sidebarWidth: width)
+            Spacer(minLength: 0)
+            ToolbarExtensions(store: store, tab: tab)
+        }
+        .font(Look.headerIcon)
+        .foregroundStyle(MacSurface.controlInk)
+        .buttonStyle(.plain)
+        .frame(height: MainToolbar.groupHeight)
+    }
+}
+
 private struct Sidebar: View {
     // Not `@ChromeObserved`: see `StoreSlice`.
     @SliceObserved<SidebarChromeSlice> var store: TabStore
@@ -1455,6 +1493,10 @@ private struct Sidebar: View {
                                               axis: .horizontal, extent: 0, marker: dropMarker, side: .constant(nil),
                                               favouritePreview: dragPreview))
                     .modifier(MacCreateBeside(store: store, headerHasRoom: !toolbar))
+                    .transition(.opacity)
+            }
+            if !toolbar && !store.isLittle && store.sidebarShown && !store.creatingSpace {
+                SidebarPageActions(store: store)
                     .transition(.opacity)
             }
             ZStack {
