@@ -83,7 +83,8 @@ import VaneCore
         controllers.object(forKey: controller)?.list?.forEach(controller.remove)
         let previous = controllers.object(forKey: controller)
         let on = enabled(for: profileID)
-        let next = on ? list(for: profileID) : nil
+        var next = on ? list(for: profileID) : nil
+        if let policy = SitePolicy.list(profileID) { next = (next ?? []) + [policy] }
         next?.forEach(controller.add)
         let script = on ? scriptletScript(for: profileID) : nil
         if script !== previous?.script {

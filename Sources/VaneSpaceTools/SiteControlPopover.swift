@@ -106,7 +106,17 @@ struct SiteControlPopover: View {
     /// Redraws when a setting changes rather than the tab — see `SiteChanges`.
     @ObservedObject private var changes = SiteChanges.shared
     /// Site Settings: every setting this site has, one page in from the summary.
-    @State private var allSettings = false
+    let initial: SiteTool?
+    @State private var page: SiteTool?
+    @State private var resetting = false
+    @State private var saving = false
+    @State private var failed = false
+
+    init(tab: Tab, initial: SiteTool? = nil) {
+        self.tab = tab
+        self.initial = initial
+        _page = State(initialValue: initial)
+    }
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -123,11 +133,22 @@ struct SiteControlPopover: View {
                     .foregroundStyle(Look.inkQuiet)
                     .padding(Look.rowInset)
                     .frame(maxWidth: .infinity, alignment: .leading)
-            } else if allSettings {
-                siteSettings(model, rows: rows)
+            } else if let page {
+                detail(page, model: model, rows: rows, contexts: contexts)
                     .transition(.move(edge: .trailing).combined(with: .opacity))
             } else {
                 VStack(alignment: .leading, spacing: Look.rowGap) {
+                    if tab.currentURL.flatMap(SiteBoosts.origin) != nil {
+                        HStack {
+                            ForEach(SiteTool.allCases) { tool in
+                                Button { navigate(tool) } label: {
+                                    Image(systemName: tool.symbol).frame(maxWidth: .infinity, minHeight: 24)
+                                }
+                                .accessibilityLabel(tool.rawValue).help(tool.rawValue)
+                            }
+                        }.buttonStyle(.borderless)
+                        Divider()
+                    }
                     tiles(rows)
                     extensions(rows, contexts: contexts)
                     section("Settings")
@@ -139,7 +160,7 @@ struct SiteControlPopover: View {
             }
         }
         .padding(Look.inset)
-        .frame(width: Look.siteWidth)
+        .frame(width: page == nil ? Look.siteWidth : 332)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Site Control Center")
         .accessibilityValue(model.siteless ? "No page loaded" : "\(model.title), \(model.connection)")
@@ -153,7 +174,11 @@ struct SiteControlPopover: View {
     }
 
     private func show(allSettings: Bool) {
-        withAnimation(Motion.reduced ? nil : Look.quick) { self.allSettings = allSettings }
+        navigate(allSettings ? .settings : nil)
+    }
+
+    private func navigate(_ tool: SiteTool?) {
+        withAnimation(Motion.reduced ? nil : Look.quick) { page = tool }
     }
 
     private var grid: [GridItem] {
@@ -287,32 +312,144 @@ struct SiteControlPopover: View {
     }
 
     /// Every setting this site has, as rows with their controls, one page in.
-    private func siteSettings(_ model: SiteControlModel, rows: [SiteControlModel.Row]) -> some View {
-        let shown: Set<SiteControlModel.RowID> = [.camera, .microphone, .location, .popups, .notifications, .pictureInPicture,
-                                                  .zoom, .blocker, .translateOffers, .actAsChrome, .developer]
-        return VStack(alignment: .leading, spacing: 0) {
-            Button { show(allSettings: false) } label: {
-                HStack(spacing: Look.rowSpacing) {
-                    Image(systemName: "chevron.left").font(Look.caption.weight(.semibold))
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text("Site Settings").font(Look.heading).foregroundStyle(Look.inkPrimary)
-                        Text(model.title).font(Look.caption).foregroundStyle(Look.inkTertiary).lineLimit(1)
-                    }
-                    Spacer(minLength: 0)
+    private func detail(_ tool: SiteTool, model: SiteControlModel, rows: [SiteControlModel.Row], contexts: [WKWebExtensionContext]) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                if initial == nil {
+                    Button { navigate(nil) } label: { Image(systemName: "chevron.left") }
+                        .buttonStyle(.plain).accessibilityLabel("Back")
                 }
-                .padding(.horizontal, Look.captionGap).padding(.bottom, Look.inset)
-                .contentShape(.rect)
+                Image(systemName: tool.symbol).font(.title2).foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(model.title).font(.headline).lineLimit(1).truncationMode(.middle)
+                    Text(tool.rawValue).font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+                if tool == .settings {
+                    Button("Reset…") { resetting = true }.controlSize(.small)
+                }
+            }.padding(.horizontal, 6)
+            Divider()
+            switch tool {
+            case .privacy:
+                Label(model.connection, systemImage: model.glyph).font(.callout)
+                Text(model.blocking ? "Content blocking enabled" : "Content blocking disabled")
+                    .font(.headline)
+                ForEach(rows.filter { $0.id == .blocker }) { SiteControlRow(row: $0, tab: tab) }
+                Text("Blocked tracker counts are unavailable for this page.")
+                    .font(.caption).foregroundStyle(.secondary)
+                Button("Filter Lists and Diagnostics…") { afterDismiss(.blockerSettings) }
+                Button("Clear Site Data…") { afterDismiss(.clearData) }
+            case .tweaks:
+                if let origin = tab.currentURL.flatMap(SiteBoosts.origin) {
+                    QuickTweaks(tab: tab, origin: origin)
+                }
+            case .settings:
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 3) {
+                        if let origin = tab.currentURL.flatMap(SiteBoosts.origin) {
+                            options(origin, model: model)
+                        }
+                        ForEach(rows.filter { [.zoom, .blocker, .reader, .pictureInPicture, .translateOffers].contains($0.id) }) {
+                            SiteControlRow(row: $0, tab: tab)
+                        }
+                        Divider()
+                        section("Permissions")
+                        ForEach(rows.filter { row in
+                            switch row.id {
+                            case .camera, .microphone, .location, .popups, .notifications, .app, .serial, .hid, .usb, .bluetooth, .developer: true
+                            default: false
+                            }
+                        }) { SiteControlRow(row: $0, tab: tab) }
+                        if !model.extensions.isEmpty {
+                            Divider()
+                            section("Extension permissions")
+                            ForEach(rows) { row in
+                                if case .ext(let i) = row.id, contexts.indices.contains(i), let url = tab.currentURL {
+                                    let context = contexts[i]
+                                    Toggle(row.title, isOn: Binding(get: { context.hasAccess(to: url) }, set: { _ in
+                                        guard SiteControl.contexts(on: tab).contains(where: { $0 === context }) else { return }
+                                        SiteControl.toggleAccess(context, on: tab, shown: url)
+                                        SiteChanges.shared.bump()
+                                    })).toggleStyle(.switch).controlSize(.small).padding(.horizontal, Look.rowInset)
+                                }
+                            }
+                        }
+                    }
+                }.frame(height: 440)
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Back")
-            ForEach(rows.filter { row in
-                if case .app = row.id { return true }
-                if case .serial = row.id { return true }
-                if case .hid = row.id { return true }
-                if case .usb = row.id { return true }
-                if case .bluetooth = row.id { return true }
-                return shown.contains(row.id)
-            }) { SiteControlRow(row: $0, tab: tab) }
+        }
+        .padding(6)
+        .disabled(saving)
+        .confirmationDialog("Reset website settings?", isPresented: $resetting) {
+            Button("Reset Website Settings", role: .destructive) {
+                guard let origin = tab.currentURL.flatMap(SiteBoosts.origin) else { return }
+                save(SitePolicy(), origin: origin, reset: true)
+            }
+        } message: {
+            Text("Reset permissions and network rules for this origin, plus zoom, compatibility and ad blocking for this host. Keeps site data, extensions, device grants and Boosts.")
+        }
+        .alert("Could not save website settings", isPresented: $failed) { Button("OK") {} }
+    }
+
+    private func options(_ origin: String, model: SiteControlModel) -> some View {
+        let policy = SitePolicy.read(origin, tab: tab)
+        func binding(_ key: WritableKeyPath<SitePolicy, Bool>) -> Binding<Bool> {
+            Binding(get: { policy[keyPath: key] }, set: { value in
+                var next = SitePolicy.read(origin, tab: tab)
+                next[keyPath: key] = value
+                save(next, origin: origin)
+            })
+        }
+        return VStack(alignment: .leading, spacing: 9) {
+            Toggle("Compatibility Mode", isOn: Binding(get: { model.actAsChrome }, set: { _ in
+                SiteControl.act(.actAsChrome, on: tab)
+            })).disabled(model.userAgentOverridden)
+            Text(model.userAgentOverridden ? "Develop → User Agent overrides this setting." :
+                 "Act as Chrome on this host. Reloads the page; streaming may stop working.")
+                .font(.caption).foregroundStyle(.secondary)
+            Divider()
+            Toggle("Enable JavaScript", isOn: binding(\.javascript))
+            if !tab.isPrivate {
+                if policy.inactive(for: tab.profileID) {
+                    Label("Network rules inactive", systemImage: "exclamationmark.triangle")
+                    Button("Retry network rules") { save(policy, origin: origin) }
+                }
+                Toggle("Block web fonts", isOn: binding(\.blockFonts))
+                Toggle("Block request cookies", isOn: binding(\.blockCookies))
+                    .help("Suppress cookies on network requests, not access to stored site data.")
+            }
+            Toggle("Pause auto-play", isOn: binding(\.pauseAutoplay))
+            Text("Pause media in the main document until your first interaction. Embedded frames are unaffected.").font(.caption).foregroundStyle(.secondary)
+        }.toggleStyle(.switch).controlSize(.small).padding(.horizontal, Look.rowInset).padding(.vertical, 6)
+    }
+
+    private func save(_ policy: SitePolicy, origin: String, reset: Bool = false) {
+        guard !saving, SiteControl.stillShows(tab), let scope = SitePermissions.scope(for: tab) else { return }
+        saving = true
+        Task { @MainActor in
+            defer { saving = false }
+            do {
+                try await policy.save(origin, tab: tab)
+                guard scope == SitePermissions.scope(for: tab), tab.currentURL.flatMap(SiteBoosts.origin) == origin else { return }
+                if reset {
+                    SitePermissions.reset(scope: scope)
+                    Zoom.reset(tab)
+                    let host = SiteControl.host(of: tab)
+                    ActAsChrome.set(host, on: false, profileID: tab.profileID, isPrivate: tab.isPrivate)
+                    if Blocker.siteExceptions(for: tab.profileID).contains(host.lowercased()) {
+                        Blocker.setSiteException(host, allowed: false, profileID: tab.profileID, recompile: false)
+                        SiteChanges.shared.bump()
+                        Blocker.refresh { [weak tab] in
+                            guard let tab, SitePermissions.scope(for: tab) == scope else { return }
+                            tab.reload()
+                        }
+                        return
+                    }
+                }
+                SiteChanges.shared.bump()
+                tab.reload()
+            } catch { failed = true }
         }
     }
 }

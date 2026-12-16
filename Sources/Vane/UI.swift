@@ -1968,6 +1968,7 @@ struct MainToolbarBar: View {
     /// The page's own `theme-color`, which the strip wears as Arc's does; nil for a page
     /// that names none, which leaves the card's ground.
     @State private var theme: NSColor?
+    @State private var toolsFit = false
 
     var body: some View {
         MainToolbarRow(spacing: Look.inset) {
@@ -1977,6 +1978,9 @@ struct MainToolbarBar: View {
                 }
                 NavButtons(tab: tab, reloads: !trimmed)
                     .chromeGlass(.capsule)
+                if toolsFit, !trimmed, let tab {
+                    QuickSiteTools(tab: tab, visible: store.profileVisible).id(tab.id)
+                }
             }
             // The host, then its page actions: two of the row's three parts.
             AddressPill(store: store, tab: tab, plain: true, actions: !trimmed,
@@ -1986,6 +1990,7 @@ struct MainToolbarBar: View {
         .font(Look.icon)
         .foregroundStyle(Look.inkSecondary)
         .frame(height: MainToolbar.height)
+        .onGeometryChange(for: Bool.self) { $0.size.width >= 720 } action: { toolsFit = $0 }
         // Controls come and go with a fade, never a cut: on hover and as focus moves.
         .animation(reduceMotion || Motion.reduced ? nil : Look.quick, value: trimmed)
         .onHover { hovering = $0 }

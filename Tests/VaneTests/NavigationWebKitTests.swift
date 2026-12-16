@@ -38,6 +38,53 @@ import XCTest
         return navigation
     }
 
+    func testRequestCookieRuleBlocksOnlyWhileEnabled() async throws {
+        server.pages["/start"] = "<title>Start</title>"
+        server.responseHeaders["/start"] = ["Set-Cookie": "fixture=sample; Path=/"]
+        try await load("/start")
+        let origin = try XCTUnwrap(tab.currentURL.flatMap(SiteBoosts.origin))
+        defer {
+            UserDefaults.vane.removeObject(forKey: SitePolicy.key(tab.profileID))
+            SitePolicy.forget(tab.profileID)
+        }
+        for (index, blocked) in [false, true, false].enumerated() {
+            var policy = SitePolicy()
+            policy.blockCookies = blocked
+            try await policy.save(origin, tab: tab)
+            if blocked {
+                SitePolicy.forget(tab.profileID)
+                XCTAssertTrue(policy.inactive(for: tab.profileID))
+                await SitePolicy.prepare(profiles: [tab.profileID])
+                Blocker.reattachAll()
+                XCTAssertFalse(policy.inactive(for: tab.profileID))
+            }
+            let path = "/page-\(index)", resource = "/pixel-\(index)"
+            server.pages[path] = "<title>Test</title><img src='\(resource)'>"
+            server.pages[resource] = "image"
+            try await load(path)
+            try await compatibilityWait { self.server.requests.contains { $0.hasPrefix("GET \(resource) ") } }
+            let request = try XCTUnwrap(server.requests.first { $0.hasPrefix("GET \(resource) ") })
+            XCTAssertEqual(request.contains("fixture=sample"), !blocked)
+        }
+    }
+
+    func testWebsiteJavaScriptSettingAndReset() async throws {
+        server.pages["/policy"] = "<title>Static</title><script>document.title='Dynamic'</script>"
+        try await load("/policy")
+        let origin = try XCTUnwrap(tab.currentURL.flatMap(SiteBoosts.origin))
+        defer { UserDefaults.vane.removeObject(forKey: SitePolicy.key(tab.profileID)) }
+        XCTAssertEqual(tab.web.title, "Dynamic")
+        var policy = SitePolicy()
+        policy.javascript = false
+        try await policy.save(origin, tab: tab)
+        server.pages["/blocked"] = server.pages["/policy"]
+        try await load("/blocked")
+        XCTAssertEqual(tab.web.title, "Static")
+        try await SitePolicy().save(origin, tab: tab)
+        try await load("/policy")
+        XCTAssertEqual(tab.web.title, "Dynamic")
+    }
+
     func testPOSTReloadRequiresConsentInsteadOfRepeatingSubmission() async throws {
         server.pages["/form"] = "<title>Form</title><form method='post' action='/submit'><input name='value' value='once'></form>"
         try await load("/form")

@@ -49,6 +49,19 @@ on **Settings → Links → Auto-hide toolbar in Little Vane and Peek**.
 
 ## Site Controls
 
+On a website, open **Site Controls** in the sidebar address pill or use the three
+buttons beside Back and Forward in the wide toolbar (**⇧⌘D** toggles the toolbar):
+
+- **Shield — Privacy Report** shows connection and content-blocking status, not a tracker count.
+- **Brush — Page Tweaks** adjusts text size, font, theme and sticky headers. Erase elements
+  opens the Boost picker. Reset appearance keeps custom CSS and erased elements.
+- **Gear — Website Settings** opens permissions, zoom, compatibility (Act as Chrome),
+  JavaScript and media controls. Pause auto-play covers main-document media until
+  interaction, not embedded frames. Regular windows can also block web fonts and
+  request cookies. Blocking request cookies does not clear stored data.
+
+Reset Website Settings leaves Boosts, site data, extensions and device grants intact.
+
 Click the Site Controls button in the address pill for quick actions on the current site:
 **Share**, **Boost**, **Capture**, and **Reader**, plus a tile for each installed
 extension (click a dimmed tile to turn it on). Below, a short **Settings** list shows only
