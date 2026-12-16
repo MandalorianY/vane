@@ -75,6 +75,25 @@ import XCTest
         return (host, try XCTUnwrap(host.installed.first))
     }
 
+    func testPendingActionAnchorSurvivesDismissalAndBadgeUpdateUntilUnload() async throws {
+        let (host, context) = try await install()
+        let key = ExtensionHost.ActionKey(context, nil)
+        let owner = NSWindow(contentRect: CGRect(x: 120, y: 180, width: 720, height: 480),
+                             styleMask: [.titled], backing: .buffered, defer: false)
+        owner.isReleasedWhenClosed = false
+        defer { owner.close() }
+        let button = NSView(frame: CGRect(x: 130, y: 415, width: 28, height: 28))
+        try XCTUnwrap(owner.contentView).addSubview(button)
+        let expected = owner.convertToScreen(button.convert(button.bounds, to: nil))
+        host.anchors[key] = ExtensionHost.PopupAnchor(button, owner: owner)
+        button.removeFromSuperview()
+        host.forget(context, tab: .some(nil))
+        XCTAssertEqual(host.anchors[key]?.rect, expected)
+        XCTAssertTrue(host.anchors[key]?.owner === owner)
+        host.forget(context, tab: nil)
+        XCTAssertNil(host.anchors[key])
+    }
+
     func testBrokenUpdateKeepsAcceptedCodeAndRecoverableConfiguration() async throws {
         let (host, old) = try await install()
         let identity = old.uniqueIdentifier

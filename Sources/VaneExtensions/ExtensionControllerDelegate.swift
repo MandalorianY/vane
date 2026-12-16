@@ -178,13 +178,13 @@ extension ExtensionHost: WKWebExtensionControllerDelegate {
         try requireActive(context)
         let tab = subject(of: action)
         let key = ActionKey(context, tab)
-        let anchor = anchors.removeValue(forKey: key)?.view
+        let anchor = anchors.removeValue(forKey: key)
         let name = context.webExtension.displayName ?? "An extension"
         guard let web = popupWebView(for: action) else {
             throw Failure("“\(name)” has no popup to show.")
         }
         let parent = tab.flatMap { store(holding: $0) }
-            ?? myStores.first { $0.window === anchor?.window } ?? frontmostStore
+            ?? myStores.first { $0.window === anchor?.owner } ?? frontmostStore
         guard let parent else {
             throw Failure("There is no window open to show “\(name)”'s popup in.")
         }
@@ -201,7 +201,8 @@ extension ExtensionHost: WKWebExtensionControllerDelegate {
         }
         hold(true)
         let presentation = ExtensionWindowPresentation(web: web, context: context, action: action,
-            parentStore: parent, parentTab: tab, title: name) { [weak self] closed in
+            parentStore: parent, parentTab: tab, title: name,
+            anchor: anchor?.owner === parent.window ? anchor : nil) { [weak self] closed in
                 hold(false)
                 if self?.actionWindows[key] === closed { self?.actionWindows[key] = nil }
             }

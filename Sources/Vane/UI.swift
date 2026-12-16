@@ -1990,6 +1990,7 @@ struct MainToolbarBar: View {
         .font(Look.icon)
         .foregroundStyle(Look.inkSecondary)
         .frame(height: MainToolbar.height)
+        .environment(\.toolbarPinsFit, toolsFit)
         .onGeometryChange(for: Bool.self) { $0.size.width >= 720 } action: { toolsFit = $0 }
         // Controls come and go with a fade, never a cut: on hover and as focus moves.
         .animation(reduceMotion || Motion.reduced ? nil : Look.quick, value: trimmed)
@@ -2348,7 +2349,7 @@ private struct PillBody: View {
                 .vaneTooltip("Copy Link", shortcut: Keybindings.binding(for: .copyPageURL).display)
                 .accessibilityLabel("Copy Link")
             }
-            PinnedExtensions(store: store, tab: tab)
+            ToolbarExtensions(store: store, tab: tab)
             overflowMenu.frame(width: Look.control, height: Look.control)
     }
 
@@ -2757,6 +2758,109 @@ private struct PinnedExtensionMenu: View {
     }
 }
 
+private extension EnvironmentValues { @Entry var toolbarPinsFit = false }
+
+/// The toolbar always has a front door to extensions, even with no pins.
+private struct ToolbarExtensions: View {
+    @ObservedObject var store: TabStore
+    let tab: Tab?
+    @Environment(\.toolbarPinsFit) private var wide
+    @ObservedObject private var changes = SiteChanges.shared
+    @StateObject private var anchor = ActionAnchor()
+    @State private var showing = false
+    @Environment(\.accessibilityReduceMotion) private var reduced
+
+    var body: some View {
+        let host = ExtensionHost.host(for: store.profileID)
+        let contexts = host.visible(private: store.isPrivate)
+        let pins = wide ? host.pinned(private: store.isPrivate) : []
+        HStack(spacing: 0) {
+            ForEach(pins, id: \.uniqueIdentifier) { context in
+                ExtensionGlyph(host: host, tab: tab, context: context, reduced: reduced || Motion.reduced)
+                    .frame(width: 28, height: 28).transition(.opacity)
+            }
+            Button { showing.toggle() } label: {
+                Image(systemName: "puzzlepiece.extension")
+                    .frame(width: 28, height: 28)
+                    .background(Look.ink(showing ? 0.16 : 0), in: Circle())
+                    .contentShape(Rectangle())
+            }
+            .actionAnchor(anchor)
+            .accessibilityLabel("Extensions")
+            .vaneTooltip("Extensions")
+            .popover(isPresented: $showing.presented(when: store.profileVisible), arrowEdge: .bottom) {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("Extensions").font(.headline)
+                    if contexts.isEmpty {
+                        Text(store.isPrivate ? "No extensions enabled in private windows." : "No enabled extensions.")
+                            .foregroundStyle(.secondary)
+                    } else {
+                        ScrollView {
+                            VStack(spacing: 2) {
+                                ForEach(contexts, id: \.uniqueIdentifier) { context in
+                                    row(host, context)
+                                }
+                            }
+                        }.frame(height: min(320, CGFloat(contexts.count) * 34))
+                    }
+                    Divider()
+                    Button("Manage Extensions…") {
+                        showing = false
+                        ExtensionMenu.afterMenu {
+                            guard store.profileVisible, store.extensions === host else { return }
+                            ExtensionHooks.openManagement(host, nil, store)
+                        }
+                    }
+                }
+                .buttonStyle(.plain)
+                .font(.body)
+                .foregroundStyle(.primary)
+                .padding(14).frame(width: 292, alignment: .leading)
+            }
+        }
+        .padding(.horizontal, 3)
+        .chromeGlass(.capsule)
+        .animation(reduced || Motion.reduced ? nil : Look.quick, value: pins.map(\.uniqueIdentifier))
+        .onChange(of: tab?.id) { showing = false }
+        .onChange(of: store.profileVisible) { showing = false }
+    }
+
+    private func row(_ host: ExtensionHost, _ context: WKWebExtensionContext) -> some View {
+        let action = host.action(context, for: tab)
+        let name = context.webExtension.displayName ?? "Extension"
+        let pinned = host.isPinned(context)
+        let title = pinned ? "Unpin " + name : "Pin " + name
+        return HStack {
+            Button {
+                guard store.profileVisible, let tab, tab.profileID == store.profileID, tab.isPrivate == store.isPrivate,
+                      host.visible(in: tab).contains(where: { $0 === context }) else { return }
+                showing = false
+                host.run(context, for: tab, from: anchor.view)
+            } label: {
+                HStack {
+                    ActionIcon(host: host, context: context, tab: tab, badge: action.flatMap { ExtensionPins.badge($0.badgeText) })
+                    Text(name).lineLimit(1)
+                    Spacer(minLength: 0)
+                }.contentShape(Rectangle())
+            }
+            .disabled(tab == nil || action?.isEnabled == false)
+            .contextMenu { ExtensionMenu(host: host, context: context, tab: tab) { showing = false } }
+            Button {
+                guard store.profileVisible, store.extensions === host,
+                      host.visible(private: store.isPrivate).contains(where: { $0 === context }) else { return }
+                host.togglePin(context)
+            } label: {
+                Image(systemName: pinned ? "pin.fill" : "pin")
+                    .foregroundStyle(pinned ? Color.accentColor : Color.secondary)
+                    .frame(width: 28, height: 28).contentShape(Rectangle())
+            }
+            .disabled(!pinned && !host.canPin)
+            .accessibilityLabel(title)
+            .help(!pinned && !host.canPin ? "Unpin another extension first" : title)
+        }.frame(height: 32)
+    }
+}
+
 /// One pinned extension's action, as a glyph in the pill: its icon, its badge, and a click
 /// that runs it — opening its popup against this pill, so a Little Vane and a private
 /// window each get their own.
@@ -2829,6 +2933,10 @@ private struct ExtensionGlyph: View {
 
     private func press() {
         guard let tab, state.note == nil else { return }
+        if host.actionPopupWindow(context, for: tab) != nil {
+            host.closeActionPopup(context, for: tab)
+            return
+        }
         host.run(context, for: tab, from: anchor.view)
     }
 
