@@ -279,17 +279,14 @@ struct VanePageHost: NSViewRepresentable {
 
 // MARK: - Chromium's page chrome
 
-/// arc://settings and arc://extensions, measured off Arc's own pages (1.4px a point in the
-/// reference shots): a 232pt nav of 34pt rows, the content a little under 60pt beyond it.
+/// The navigation rail stays fixed while settings use the remaining tab width.
 package enum VanePageLayout {
     package static let navWidth: CGFloat = 232
     package static let navRow: CGFloat = 34
     /// From the page's edge to a nav row's icon.
     package static let navLeading: CGFloat = 20
-    /// From the nav to the search field and the section's cards, which line up.
-    package static let contentInset: CGFloat = 48
-    /// Chromium's 680px main column.
-    package static let contentWidth: CGFloat = 680
+    /// Matching gutters for headers, search fields and cards.
+    package static let contentInset: CGFloat = 24
     package static let headerHeight: CGFloat = 60
     package static let searchHeight: CGFloat = 36
     package static let chipHeight: CGFloat = 26
@@ -300,12 +297,9 @@ package enum VanePageLayout {
 }
 
 extension View {
-    /// The content column: in from the nav by `contentInset`, no wider than Chromium's.
     package func vanePageColumn() -> some View {
-        frame(maxWidth: VanePageLayout.contentWidth, alignment: .leading)
-            .padding(.leading, VanePageLayout.contentInset)
-            .padding(.trailing, 24)
-            .frame(maxWidth: .infinity, alignment: .leading)
+        frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, VanePageLayout.contentInset)
     }
 }
 
